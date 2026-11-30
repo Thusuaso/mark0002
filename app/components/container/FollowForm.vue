@@ -9,7 +9,7 @@
             type="text"
             v-model="containerNo"
           />
-          <label for="container">Container No</label>
+          <label for="container">Container/Booking No</label>
         </FloatLabel>
       </div>
       <div class="col">
@@ -103,8 +103,8 @@
         <small v-else-if="selectedAgency" style="color: #999">
           {{
             selectedAgency.TakipUrl
-              ? 'Enter the container no to build the tracking link'
-              : 'No tracking site saved for this agency'
+              ? "Enter the container no to build the tracking link"
+              : "No tracking site saved for this agency"
           }}
         </small>
       </div>
@@ -121,8 +121,8 @@
 </template>
 
 <script>
-import { useContainerStore } from "~/stores/container"
-import { toIsoDate, fromIsoDate } from "~/utils/dates"
+import { useContainerStore } from "~/stores/container";
+import { toIsoDate, fromIsoDate } from "~/utils/dates";
 
 export default {
   props: {
@@ -134,11 +134,11 @@ export default {
 
   computed: {
     containerStore() {
-      return useContainerStore()
+      return useContainerStore();
     },
 
     agencyList() {
-      return this.containerStore.getContainerAgencyList || []
+      return this.containerStore.getContainerAgencyList || [];
     },
 
     /*
@@ -148,12 +148,12 @@ export default {
      * yoksa yer tutucusu duran kirik bir adres aciliyordu.
      */
     trackingLink() {
-      const url = this.selectedAgency && this.selectedAgency.TakipUrl
-      if (!url) return null
-      if (url.indexOf("{KONTEYNER}") === -1) return url
-      const no = (this.containerNo || "").trim()
-      if (!no) return null
-      return url.split("{KONTEYNER}").join(encodeURIComponent(no))
+      const url = this.selectedAgency && this.selectedAgency.TakipUrl;
+      if (!url) return null;
+      if (url.indexOf("{KONTEYNER}") === -1) return url;
+      const no = (this.containerNo || "").trim();
+      if (!no) return null;
+      return url.split("{KONTEYNER}").join(encodeURIComponent(no));
     },
   },
 
@@ -165,11 +165,11 @@ export default {
       checkedFollowForm: false,
       containerNo: null,
       selectedAgency: null,
-    }
+    };
   },
 
   created() {
-    this.containerNo = this.model.KonteynerNo
+    this.containerNo = this.model.KonteynerNo;
 
     /*
      * DUZELTILDI -- TAKVIME DIZGE VERILIYORDU.
@@ -184,7 +184,7 @@ export default {
      * Dogru yon: ISO dizge -> Date, yani fromIsoDate. Kaydetmede ters
      * yon (toIsoDate) kullaniliyor; cift zaten boyle eslesiyor.
      */
-    this.eta_date = fromIsoDate(this.model.Eta)
+    this.eta_date = fromIsoDate(this.model.Eta);
 
     /*
      * Gemi kalkis tarihi. Eta ile AYNI yol: ISO dizge -> Date, cunku
@@ -192,12 +192,12 @@ export default {
      * tutucusu bu kolonda YOK (bastan null kullaniliyor), bu yuzden
      * ayrica gecerlilik kontrolu gerekmiyor.
      */
-    this.departure_date = fromIsoDate(this.model.GemiKalkisTarihi)
+    this.departure_date = fromIsoDate(this.model.GemiKalkisTarihi);
 
     this.checkedSendingForm =
       this.model.KonsimentoDurum == null || !this.model.KonsimentoDurum
         ? false
-        : true
+        : true;
     /*
      * [TAKIP-2] Takip NULL ise TAKIP EDILIYOR sayilir.
      *
@@ -210,9 +210,9 @@ export default {
      * Sunucuyla ayni kurala getirildi.
      */
     this.checkedFollowForm =
-      this.model.Takip == null ? true : !!this.model.Takip
+      this.model.Takip == null ? true : !!this.model.Takip;
 
-    this.syncAgency()
+    this.syncAgency();
   },
 
   watch: {
@@ -226,13 +226,13 @@ export default {
      * calistigi icin ID'den nesneye cevirmek gerekiyor. */
     syncAgency() {
       if (this.model.AcenteID == null) {
-        this.selectedAgency = null
-        return
+        this.selectedAgency = null;
+        return;
       }
       this.selectedAgency =
         this.agencyList.find(
           (x) => Number(x.ID) === Number(this.model.AcenteID),
-        ) || null
+        ) || null;
     },
 
     save() {
@@ -246,10 +246,10 @@ export default {
         KonteynırNo: this.containerNo,
         SiparisNo: this.model.SiparisNo,
         AcenteID: this.selectedAgency ? this.selectedAgency.ID : null,
-      })
+      });
     },
   },
-}
+};
 </script>
 
 <!--

@@ -86,7 +86,7 @@
 
       <Column
         field="KonteynerNo"
-        header="Container No"
+        header="Container/Booking No"
         :showFilterMenu="false"
         :showClearButton="false"
         headerClass="tableHeader"
