@@ -335,13 +335,18 @@ export default {
     },
     methods: {
         inputPo(event) {
-            const value = String(event ?? "").toUpperCase();
-            this.modelProduction.SiparisNo = value;
-
             /*
-             * Siparisin KENDI numarasi uyari saymaz; karsilastirma da
-             * buyuk harf uzerinden. Ayrintisi Form.vue'daki esinde.
+             * [!] DEGERI EVENT'TEN OKU, EVENT'I DEGERE CEVIRME.
+             * PrimeVue InputText'in @input'u native InputEvent gonderiyor.
+             * Model buradan YAZILMIYOR; v-model zaten dogru tutuyor ve
+             * String(event) "[object InputEvent]" uretip siparisi bozar.
+             * Gerekcenin tamami Form.vue'daki esinde.
              */
+            const raw =
+                typeof event === "string" ? event : event?.target?.value ?? "";
+            const value = String(raw).toUpperCase();
+
+            /* Siparisin KENDI numarasi uyari saymaz. */
             if (value === String(this.po ?? "").toUpperCase()) {
                 return;
             }

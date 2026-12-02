@@ -491,17 +491,32 @@ export default {
       }
     },
     inputPo(event) {
-      const value = String(event ?? "").toUpperCase();
-      this.modelProduction.SiparisNo = value;
+      /*
+       * [!] DEGERI EVENT'TEN OKU, EVENT'I DEGERE CEVIRME.
+       *
+       * PrimeVue InputText'in @input'u native InputEvent gonderiyor,
+       * degeri DEGIL. Burada bir zamanlar `event.toUpperCase()` vardi:
+       * TypeError atiyor, handler sessizce oluyordu -- yani mukerrer PO
+       * uyarisi hic calismiyordu, ama model v-model'den gelen DOGRU
+       * degerde kaliyordu.
+       *
+       * Sonra bu `String(event ?? "")` yapildi ve sonuc modele yazildi:
+       * patlama sustu ama model "[object InputEvent]" oldu ve o deger
+       * KAYDEDILDI -- PO yeniden adlandirma zincirini de tetikleyerek
+       * siparisi bozdu. Bu yuzden artik:
+       *   - model BURADAN HIC YAZILMIYOR (v-model zaten dogru tutuyor),
+       *   - deger event.target.value'dan okunuyor ve yalnizca mukerrer
+       *     kontrolu icin kullaniliyor.
+       * Buyuk harfe cevirme kaydetme aninda store'da yapiliyor.
+       */
+      const raw =
+        typeof event === "string" ? event : event?.target?.value ?? "";
+      const value = String(raw).toUpperCase();
 
       /*
        * Siparisin KENDI numarasi uyari saymaz: PO artik kayitli
        * siparislerde de duzenlenebilir, yani kullanici yazdigini geri
        * aldiginda kendi PO'su icin "zaten var" uyarisi alirdi.
-       *
-       * Karsilastirma da buyuk harfe cevrilmis deger uzerinden yapiliyor;
-       * onceki surum modeli buyuk harfe cevirip HAM girdiyi aratiyordu,
-       * bu yuzden kucuk harfle yazilan mevcut bir PO hic yakalanmiyordu.
        */
       if (value === String(this.po ?? "").toUpperCase()) {
         return;

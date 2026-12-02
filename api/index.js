@@ -15825,6 +15825,31 @@ app.put("/order/po/rename", async (req, res) => {
     return res.status(400).json({ status: false, error: "Yeni PO bos olamaz" });
   }
 
+  /*
+   * [!] SON SAVUNMA HATTI -- bir kez gercekten yandi.
+   *
+   * Istemcide PrimeVue InputText'in @input'u degeri degil InputEvent'i
+   * gonderiyor; bir surumde bu event String()'e sokulup modele yazildi
+   * ve "[object InputEvent]" GERCEK BIR PO OLARAK kaydedildi, yeniden
+   * adlandirma zinciri de onu butun bagli tablolara yaydi (26PK3028 ->
+   * [OBJECT INPUTEVENT], 2026-12-02).
+   *
+   * Bu kontrol gercek bir PO'yu asla reddetmez: yalnizca JavaScript'in
+   * nesne/bos deger metinlestirmelerini yakalar. Istemci tarafi
+   * duzeltildi, ama PO bu veritabaninin is anahtari oldugu icin ayni
+   * sinifin bir daha veriye ulasmamasi gerekiyor.
+   */
+  const bozukKalip = /^\[object\b|^(undefined|null|nan|false|true)$/i;
+  if (bozukKalip.test(newPo)) {
+    console.error(`/order/po/rename REDDEDILDI -- bozuk PO: "${newPo}"`);
+    return res.status(400).json({
+      status: false,
+      error:
+        `Gecersiz PO degeri ("${newPo}"). Sayfayi yenileyip tekrar deneyin; ` +
+        "sorun surerse bu hatayi bildirin.",
+    });
+  }
+
   /* SQL Server'da kimlik kacisina karsi: ']' -> ']]' ve koseli parantez. */
   const quoteName = (name) => `[${String(name).replace(/]/g, "]]")}]`;
 
@@ -15903,6 +15928,24 @@ app.put("/order/po/rename", async (req, res) => {
          and t.TABLE_TYPE = 'BASE TABLE'
     `);
 
+    /*
+     * PO tutan ama kolon adi SiparisNo OLMAYAN yerler. Dinamik tarama
+     * bunlari goremez, elle sayilmalari gerekiyor:
+     *
+     *   SevkiyatTB.CikisNo          -- sorgular bunu "s.CikisNo as
+     *                                  SiparisNo" diye seciyor, yani
+     *                                  tastamam siparis numarasi.
+     *   YeniTeklifTB.Proforma_Po_No -- teklife proforma kesilirken
+     *                                  siparis PO'su yaziliyor.
+     *
+     * Tablo ya da kolon yoksa atlanir: eksik bir kolon yuzunden butun
+     * yeniden adlandirma patlamasin.
+     */
+    const ekKolonlar = [
+      { table: "SevkiyatTB", column: "CikisNo" },
+      { table: "YeniTeklifTB", column: "Proforma_Po_No" },
+    ];
+
     const touched = {};
 
     for (const row of tables.recordset) {
@@ -15928,6 +15971,46 @@ app.put("/order/po/rename", async (req, res) => {
       const result = await request.query(sql);
       if (result.rowsAffected[0] > 0) {
         touched[row.TABLE_NAME] = result.rowsAffected[0];
+      }
+    }
+
+    for (const ek of ekKolonlar) {
+      const varMi = new mssql.Request(transaction);
+      varMi.input("Tablo", mssql.NVarChar(200), ek.table);
+      varMi.input("Kolon", mssql.NVarChar(200), ek.column);
+      const kontrol = await varMi.query(`
+        select c.TABLE_SCHEMA
+          from INFORMATION_SCHEMA.COLUMNS c
+          join INFORMATION_SCHEMA.TABLES t
+            on t.TABLE_SCHEMA = c.TABLE_SCHEMA
+           and t.TABLE_NAME = c.TABLE_NAME
+         where c.TABLE_NAME = @Tablo
+           and c.COLUMN_NAME = @Kolon
+           and t.TABLE_TYPE = 'BASE TABLE'
+      `);
+
+      if (kontrol.recordset.length === 0) {
+        console.warn(
+          `/order/po/rename: ${ek.table}.${ek.column} bulunamadi, atlandi`
+        );
+        continue;
+      }
+
+      const hedef = `${quoteName(kontrol.recordset[0].TABLE_SCHEMA)}.${quoteName(
+        ek.table
+      )}`;
+
+      const request = new mssql.Request(transaction);
+      request.input("OldPo", mssql.NVarChar(150), oldPo);
+      request.input("NewPo", mssql.NVarChar(150), newPo);
+
+      const result = await request.query(
+        `update ${hedef} set ${quoteName(ek.column)}=@NewPo
+          where ${quoteName(ek.column)}=@OldPo`
+      );
+
+      if (result.rowsAffected[0] > 0) {
+        touched[`${ek.table}.${ek.column}`] = result.rowsAffected[0];
       }
     }
 
