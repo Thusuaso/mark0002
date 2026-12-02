@@ -417,7 +417,7 @@ export default {
       const value2 = value.substring(0, value.length - 2);
       return value2;
     },
-    update() {
+    async update() {
       if (
         this.productionModel.SiparisNo == null ||
         this.productionModel.SiparisNo == "" ||
@@ -560,10 +560,19 @@ export default {
       );
       this.productionModel.SiparisKontrolEden = useCookie("userId").value;
 
-      this.orderStore.setOrderProductionUpdate({
+      /*
+       * Guncelleme beklenir: PO degismis olabilir ve yeniden adlandirma
+       * sunucuda once calisir. Basarisizsa maliyet gunlugu YAZILMAZ,
+       * yoksa gunluk var olmayan bir PO'ya duserdi.
+       */
+      const guncellendi = await this.orderStore.setOrderProductionUpdate({
         ...this.productionModel,
         SiparisId: this.orderStore.getOrderProductionId,
       });
+
+      if (!guncellendi) {
+        return;
+      }
 
       this.costControlUpdate(this.productionModel, { ...this.oldOrderPayload });
     },
@@ -1427,7 +1436,12 @@ export default {
     },
     costControlUpdate(newList, oldList) {
       const user = useCookie("username").value;
-      const po = oldList.SiparisNo;
+      /*
+       * PO yeniden adlandirilmis olabilir; gunluk SIPARISIN GUNCEL
+       * numarasina yazilmali, yoksa yetim satir olur. getOrderProductionPo
+       * yeniden adlandirmadan sonra yeni degeri tasiyor.
+       */
+      const po = this.orderStore.getOrderProductionPo || oldList.SiparisNo;
       const date = new Date();
 
       const newCustomer = newList.MusteriAdi;

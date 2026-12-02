@@ -92,7 +92,6 @@
           id="po"
           v-model="modelProduction.SiparisNo"
           class="w-100"
-          :disabled="!status"
           @input="inputPo($event)"
         />
         <label for="po">Po</label>
@@ -103,7 +102,6 @@
           inputId="order_date"
           class="w-100"
           @date-select="orderDateSelected($event)"
-          :disabled="!status"
           dateFormat="dd/mm/yy"
         />
         <label for="order_date">Date</label>
@@ -114,7 +112,6 @@
           inputId="guess_loading_date"
           class="w-100"
           @date-select="guessLoadingDateSelected($event)"
-          :disabled="!status"
           dateFormat="dd/mm/yy"
         />
         <label for="guess_loading_date">Estimated Shipment Date</label>
@@ -494,8 +491,25 @@ export default {
       }
     },
     inputPo(event) {
-      this.modelProduction.SiparisNo = event.toUpperCase();
-      const index = this.sharedStore.getOrdersAllList.find((x) => x.SiparisNo == event)
+      const value = String(event ?? "").toUpperCase();
+      this.modelProduction.SiparisNo = value;
+
+      /*
+       * Siparisin KENDI numarasi uyari saymaz: PO artik kayitli
+       * siparislerde de duzenlenebilir, yani kullanici yazdigini geri
+       * aldiginda kendi PO'su icin "zaten var" uyarisi alirdi.
+       *
+       * Karsilastirma da buyuk harfe cevrilmis deger uzerinden yapiliyor;
+       * onceki surum modeli buyuk harfe cevirip HAM girdiyi aratiyordu,
+       * bu yuzden kucuk harfle yazilan mevcut bir PO hic yakalanmiyordu.
+       */
+      if (value === String(this.po ?? "").toUpperCase()) {
+        return;
+      }
+
+      const index = this.sharedStore.getOrdersAllList.find(
+        (x) => String(x.SiparisNo ?? "").toUpperCase() == value
+      )
       if (index) {
         /*
          * [x] .success -> .warn

@@ -15695,6 +15695,19 @@ app.put("/order/production/update", async (req, res) => {
 
   // kolon adi -> [mssql tipi, deger]
   const cols = {
+    /*
+     * Siparis tarihi ve tahmini yukleme tarihi: form bu ikisini artik
+     * kayitli siparislerde de duzenlemeye aciyor, o yuzden update'in
+     * kolon listesinde olmalari gerekiyor -- onceki surumde yoklardi,
+     * yani ekranda degisen tarih sessizce kayboluyordu.
+     *
+     * d() yalnizca YYYY-MM-DD kabul ettigi icin beklenmedik bir bicim
+     * NULL'a donusur; bu iki alan zorunlu oldugundan mevcut degeri
+     * NULL ile ezmemek icin asagida (bkz. dateCols) atlaniyorlar.
+     */
+    SiparisTarihi: [mssql.NVarChar(50), d(b.SiparisTarihi)],
+    TahminiYuklemeTarihi: [mssql.NVarChar(50), d(b.TahminiYuklemeTarihi)],
+
     OdemeTurID: [mssql.Int, n(b.OdemeTurID)],
     TeslimTurID: [mssql.Int, n(b.TeslimTurID)],
     MusteriID: [mssql.Int, n(b.MusteriID)],
@@ -15753,7 +15766,11 @@ app.put("/order/production/update", async (req, res) => {
     const request = new mssql.Request();
     const setParts = [];
 
+    /* Degeri cozulemeyen zorunlu tarihler SET listesinden dusurulur. */
+    const dateCols = ["SiparisTarihi", "TahminiYuklemeTarihi"];
+
     Object.entries(cols).forEach(([kolon, [tip, deger]]) => {
+      if (deger === null && dateCols.includes(kolon)) return;
       request.input(kolon, tip, deger);
       setParts.push(`${kolon}=@${kolon}`);
     });
@@ -15770,6 +15787,174 @@ app.put("/order/production/update", async (req, res) => {
     res.status(200).json({ status: result.rowsAffected[0] === 1 });
   } catch (err) {
     console.error("/order/production/update HATA:", err.message);
+    res.status(500).json({ status: false, error: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// /order/po/rename  --  bir siparisin PO numarasini degistirir
+//
+// NEDEN AYRI BIR UC: bu veritabaninda siparisin kimligi ID degil, PO
+// DIZGISIDIR. Urunler (SiparisUrunTB), ekstra giderler, faturalar,
+// odemeler, ETA hatirlatmalari... hepsi SiparisNo uzerinden eslesiyor.
+// Dolayisiyla PO'yu yalnizca SiparislerTB'de degistirmek siparisi
+// ICININ BOSALMASI demek olurdu; yeniden adlandirma butun bagli
+// kayitlara birlikte uygulanmali.
+//
+// Tablo listesi ELLE TUTULMUYOR: SiparisNo kolonu olan tablolar her
+// cagrida INFORMATION_SCHEMA'dan okunuyor. Boylece sonradan eklenen bir
+// tablo da kendiliginden kapsama girer -- sabit liste zamanla eksik
+// kalirdi ve eksik kalan tablonun satirlari sessizce yetim kalirdi.
+//
+// Tamami TEK TRANSACTION icinde: yarim kalmis bir yeniden adlandirma
+// (ornegin ucuncu tabloda hata) siparisi tutarsiz birakirdi.
+// ---------------------------------------------------------------------------
+
+app.put("/order/po/rename", async (req, res) => {
+  const b = req.body || {};
+
+  const siparisId = parseInt(b.SiparisId, 10);
+  const newPo = String(b.NewPo === null || b.NewPo === undefined ? "" : b.NewPo)
+    .trim()
+    .toUpperCase();
+
+  if (!siparisId || isNaN(siparisId)) {
+    return res.status(400).json({ status: false, error: "SiparisId gecersiz" });
+  }
+  if (newPo === "") {
+    return res.status(400).json({ status: false, error: "Yeni PO bos olamaz" });
+  }
+
+  /* SQL Server'da kimlik kacisina karsi: ']' -> ']]' ve koseli parantez. */
+  const quoteName = (name) => `[${String(name).replace(/]/g, "]]")}]`;
+
+  const transaction = new mssql.Transaction();
+  let started = false;
+
+  try {
+    await transaction.begin();
+    started = true;
+
+    /* Mevcut PO: istemciden gelen degere guvenilmez, DB'den okunur. */
+    const currentRequest = new mssql.Request(transaction);
+    currentRequest.input("SiparisId", mssql.Int, siparisId);
+    const current = await currentRequest.query(
+      "select SiparisNo from SiparislerTB where ID=@SiparisId"
+    );
+
+    if (current.recordset.length === 0) {
+      await transaction.rollback();
+      return res.status(404).json({ status: false, error: "Siparis bulunamadi" });
+    }
+
+    const oldPo = String(current.recordset[0].SiparisNo || "").trim();
+
+    /*
+     * Istemcinin bekledigi eski PO ile DB'dekini karsilastir. Istemci
+     * yanlis bir siparis kimligi gonderirse (orn. ekranda baska bir
+     * siparis secili kalmissa) BASKA BIR SIPARIS yeniden adlandirilirdi;
+     * bu kontrol o sinifi tamamen kapatiyor.
+     */
+    const expectedOldPo = String(
+      b.OldPo === null || b.OldPo === undefined ? "" : b.OldPo
+    ).trim();
+
+    if (expectedOldPo !== "" && expectedOldPo.toUpperCase() !== oldPo.toUpperCase()) {
+      await transaction.rollback();
+      return res.status(409).json({
+        status: false,
+        error:
+          `Siparisin PO numarasi beklenenden farkli ("${oldPo}"). ` +
+          "Sayfayi yenileyip tekrar deneyin.",
+      });
+    }
+
+    /* Degisiklik yoksa islem yapilmaz -- bos bir transaction'a gerek yok. */
+    if (oldPo === newPo) {
+      await transaction.rollback();
+      return res.status(200).json({ status: true, changed: false, po: newPo });
+    }
+
+    /* Cakisma: ayni PO baska bir siparise aitse kayit reddedilir. */
+    const conflictRequest = new mssql.Request(transaction);
+    conflictRequest.input("NewPo", mssql.NVarChar(150), newPo);
+    conflictRequest.input("SiparisId", mssql.Int, siparisId);
+    const conflict = await conflictRequest.query(
+      "select count(*) as Adet from SiparislerTB where SiparisNo=@NewPo and ID<>@SiparisId"
+    );
+
+    if (conflict.recordset[0].Adet > 0) {
+      await transaction.rollback();
+      return res.status(409).json({
+        status: false,
+        error: `"${newPo}" numarasi baska bir siparise ait.`,
+      });
+    }
+
+    /* SiparisNo kolonu olan BASE TABLE'lar -- gorunumler haric. */
+    const tablesRequest = new mssql.Request(transaction);
+    const tables = await tablesRequest.query(`
+      select c.TABLE_SCHEMA, c.TABLE_NAME
+        from INFORMATION_SCHEMA.COLUMNS c
+        join INFORMATION_SCHEMA.TABLES t
+          on t.TABLE_SCHEMA = c.TABLE_SCHEMA
+         and t.TABLE_NAME = c.TABLE_NAME
+       where c.COLUMN_NAME = 'SiparisNo'
+         and t.TABLE_TYPE = 'BASE TABLE'
+    `);
+
+    const touched = {};
+
+    for (const row of tables.recordset) {
+      const hedef = `${quoteName(row.TABLE_SCHEMA)}.${quoteName(row.TABLE_NAME)}`;
+
+      /*
+       * SiparislerTB'nin kendi satiri ID ile guncellenir: ayni PO'ya sahip
+       * baska bir satir olmamali, ama olsa bile yalnizca bu siparis
+       * degismeli.
+       */
+      const request = new mssql.Request(transaction);
+      request.input("OldPo", mssql.NVarChar(150), oldPo);
+      request.input("NewPo", mssql.NVarChar(150), newPo);
+
+      let sql;
+      if (row.TABLE_NAME === "SiparislerTB") {
+        request.input("SiparisId", mssql.Int, siparisId);
+        sql = `update ${hedef} set SiparisNo=@NewPo where ID=@SiparisId`;
+      } else {
+        sql = `update ${hedef} set SiparisNo=@NewPo where SiparisNo=@OldPo`;
+      }
+
+      const result = await request.query(sql);
+      if (result.rowsAffected[0] > 0) {
+        touched[row.TABLE_NAME] = result.rowsAffected[0];
+      }
+    }
+
+    await transaction.commit();
+    started = false;
+
+    console.log(
+      `/order/po/rename: ${oldPo} -> ${newPo}`,
+      JSON.stringify(touched)
+    );
+
+    res.status(200).json({
+      status: true,
+      changed: true,
+      oldPo,
+      po: newPo,
+      tables: touched,
+    });
+  } catch (err) {
+    if (started) {
+      try {
+        await transaction.rollback();
+      } catch (rollbackErr) {
+        console.error("/order/po/rename geri alma HATA:", rollbackErr.message);
+      }
+    }
+    console.error("/order/po/rename HATA:", err.message);
     res.status(500).json({ status: false, error: err.message });
   }
 });

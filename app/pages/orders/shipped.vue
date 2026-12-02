@@ -158,7 +158,12 @@ export default {
   methods: {
     costControlUpdate(newList, oldList) {
       const user = useCookie("username").value;
-      const po = newList.SiparisNo;
+      /*
+       * PO yeniden adlandirilmis olabilir; gunluk SIPARISIN GUNCEL
+       * numarasina yazilmali. getOrderProductionPo yeniden adlandirmadan
+       * sonra yeni degeri tasiyor.
+       */
+      const po = this.orderStore.getOrderProductionPo || newList.SiparisNo;
       const date = new Date();
 
       const newCustomer = newList.MusteriAdi;
@@ -1450,7 +1455,7 @@ export default {
 
       this.workerman_dialog_form = true;
     },
-    update() {
+    async update() {
 
       this.productionModel.KullaniciID = useCookie("userId").value;
 
@@ -1585,7 +1590,19 @@ export default {
       this.productionModel.DetayMekmarNot_3_2 = this.__stringCharacterChange(
         this.productionModel.DetayMekmarNot_3
       );
-      this.orderStore.setOrderProductionUpdate(this.productionModel);
+      /*
+       * Guncelleme beklenir: PO degismis olabilir ve yeniden adlandirma
+       * sunucuda once calisir. Basarisizsa maliyet gunlugu YAZILMAZ,
+       * yoksa gunluk var olmayan bir PO'ya duserdi.
+       */
+      const guncellendi = await this.orderStore.setOrderProductionUpdate(
+        this.productionModel
+      );
+
+      if (!guncellendi) {
+        return;
+      }
+
       this.costControlUpdate(this.productionModel, this.productionCostOldList);
     },
     save() {

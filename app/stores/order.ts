@@ -774,17 +774,111 @@ export const useOrderStore = defineStore("order", {
             }
           });
     },
-    setOrderProductionUpdate(production) {
+    /*
+     * Bir siparisin PO numarasini degistirir.
+     *
+     * Bu veritabaninda siparisin kimligi ID degil PO DIZGISIDIR: urunler,
+     * giderler, faturalar ve odemeler SiparisNo ile eslesiyor. Bu yuzden
+     * PO degisikligi siradan bir kolon guncellemesi DEGIL, sunucuda tek
+     * transaction icinde yurutulen bir yeniden adlandirmadir
+     * (api/index.js -> /order/po/rename).
+     *
+     * true doner: PO artik yeni deger (ya da hic degismemisti).
+     * false doner: cakisma/hata var, cagiran taraf guncellemeyi
+     * SURDURMEMELI -- yoksa gorunur PO ile kayitli PO ayrisir.
+     */
+    async setOrderPoRename(siparisId, oldPo, newPo) {
       const legacyApi = useLegacyApi()
       const toast = useAppToast()
 
-          legacyApi.put("/order/production/update", production).then((response) => {
-            if (response.data.status) {
-              toast.success("Başarıyla Güncellendi.");
-            } else {
-              toast.error("Güncelleme Başarısız");
-            }
-          });
+      try {
+        const response = await legacyApi.put("/order/po/rename", {
+          SiparisId: siparisId,
+          /* Sunucu bunu DB'dekiyle karsilastirir: yanlis kimlik gelirse
+           * baska bir siparis yeniden adlandirilmasin. */
+          OldPo: oldPo,
+          NewPo: newPo,
+        })
+
+        if (!response.data.status) {
+          toast.error(response.data.error || "PO değiştirilemedi.")
+          return false
+        }
+
+        if (response.data.changed) {
+          this.MUT_setOrderProductionPo(response.data.po)
+
+          /*
+           * PO listesi tazelenir: inputPo "bu po zaten var" uyarisini bu
+           * listeden okuyor, yenilenmezse eski numara hala var gorunur ve
+           * yenisi hic bilinmez.
+           */
+          useSharedStore().setOrderAllList()
+
+          toast.success(`PO ${response.data.oldPo} → ${response.data.po}`)
+        }
+
+        return true
+      } catch (err) {
+        /* $fetch hata govdesini err.data icinde tasir. */
+        const body = (err as any)?.data
+        toast.error(body?.error || "PO değiştirilemedi.")
+        return false
+      }
+    },
+    /*
+     * Siparisi guncelleyen eylem. true/false DONER: cagiran taraf
+     * basarisiz bir guncellemeden sonra maliyet degisiklik gunlugu gibi
+     * ardil islemleri yapmamali (gunluk var olmayan bir PO'ya yazilirdi).
+     */
+    async setOrderProductionUpdate(production) {
+      const legacyApi = useLegacyApi()
+      const toast = useAppToast()
+
+      /*
+       * PO formda duzenlenebilir oldugu icin kaydetmeden once degisip
+       * degismedigine bakilir. orderProductionPo satir secilirken
+       * kuruluyor ve KULLANICININ YAZDIGI deger onu etkilemiyor, yani
+       * orijinal PO'yu tasiyan tek kaynak burasi (productionModel secilen
+       * satirin KENDISI oldugu icin SiparisNo yazarken degisiyor).
+       */
+      const oldPo = String(this.orderProductionPo || "").trim()
+      const newPo = String(production.SiparisNo || "").trim().toUpperCase()
+
+      if (oldPo !== "" && newPo !== "" && oldPo !== newPo) {
+        const siparisId = production.SiparisId || this.orderProductionId
+        const renamed = await this.setOrderPoRename(siparisId, oldPo, newPo)
+
+        /*
+         * Yeniden adlandirma basarisizsa guncelleme yapilmaz: bagli
+         * kayitlar eski PO'da kalirken SiparislerTB yenisine gecerse
+         * siparis ekranda bos gorunur.
+         */
+        if (!renamed) {
+          return false
+        }
+
+        production.SiparisNo = newPo
+      }
+
+      try {
+        const response = await legacyApi.put(
+          "/order/production/update",
+          production
+        )
+
+        if (response.data.status) {
+          toast.success("Başarıyla Güncellendi.");
+          return true
+        }
+
+        toast.error("Güncelleme Başarısız");
+        return false
+      } catch (err) {
+        console.error("/order/production/update basarisiz:", err)
+        toast.error("Güncelleme Başarısız");
+        return false
+      }
     },
     setOrderProductionProductTotal(product) {
 

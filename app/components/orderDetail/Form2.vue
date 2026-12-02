@@ -40,18 +40,18 @@
             <Button type="button" severity="danger" class="w-100 mb-4" label="Exit"
                 @click="$emit('close_production_form_emit')" />
             <FloatLabel class="mb-4">
-                <InputText id="po" v-model="modelProduction.SiparisNo" class="w-100" :disabled="!status"
+                <InputText id="po" v-model="modelProduction.SiparisNo" class="w-100"
                     @input="inputPo($event)" />
                 <label for="po">Po</label>
             </FloatLabel>
             <FloatLabel class="mb-4">
                 <DatePicker v-model="order_date" inputId="order_date" class="w-100"
-                    @date-select="orderDateSelected($event)" :disabled="!status" dateFormat="dd/mm/yy"/>
+                    @date-select="orderDateSelected($event)" dateFormat="dd/mm/yy"/>
                 <label for="order_date">Date</label>
             </FloatLabel>
             <FloatLabel class="mb-4">
                 <DatePicker v-model="guess_loading_date" inputId="guess_loading_date" class="w-100"
-                    @date-select="guessLoadingDateSelected($event)" :disabled="!status" dateFormat="dd/mm/yy"/>
+                    @date-select="guessLoadingDateSelected($event)" dateFormat="dd/mm/yy"/>
                 <label for="guess_loading_date">Estimated Shipment Date</label>
             </FloatLabel>
             <FloatLabel class="mb-4">
@@ -335,7 +335,20 @@ export default {
     },
     methods: {
         inputPo(event) {
-            const index = this.sharedStore.getOrdersAllList.find((x) => x.SiparisNo == event);
+            const value = String(event ?? "").toUpperCase();
+            this.modelProduction.SiparisNo = value;
+
+            /*
+             * Siparisin KENDI numarasi uyari saymaz; karsilastirma da
+             * buyuk harf uzerinden. Ayrintisi Form.vue'daki esinde.
+             */
+            if (value === String(this.po ?? "").toUpperCase()) {
+                return;
+            }
+
+            const index = this.sharedStore.getOrdersAllList.find(
+                (x) => String(x.SiparisNo ?? "").toUpperCase() == value
+            );
             if (index) {
                 useAppToast().warn("Bu po ya ait sipariş bulunmakta.")
             }
