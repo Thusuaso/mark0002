@@ -412,9 +412,18 @@ export default {
       }
     },
 
+    /*
+     * YENI kayitta diyalog ACIK kalir: arka arkaya maliyet girilen bir
+     * ekran, her kayitta kapanip tekrar acilmasi her seferinde kurun
+     * yeniden cekilmesini gerektiriyordu (diyalog kapandiginda form
+     * unmount olup TcmbCurrency'nin tarihi/sonucu da sifirlaniyor).
+     * Alanlari formun kendisi sifirliyor, kur ile tarih korunuyor.
+     *
+     * GUNCELLEMEDE eski davranis: diyalog kapanir.
+     */
     costSavedUpdate(savedDate) {
       const date = new Date(savedDate)
-      this.calculatingCostFormVisible = false
+      if (!this.status) this.calculatingCostFormVisible = false
       this.loadCosts(date.getFullYear(), date.getMonth() + 1)
     },
 

@@ -47,7 +47,6 @@
             @item-select="costTypeSelected($event)"
             @input="costTypeInput($event)"
             :disabled="!model.Kur"
-            :inputProps="{ tabindex: '1' }"
             autofocus
           />
           <label :for="ids.costType">Maliyet Türü</label>
@@ -65,7 +64,6 @@
             @item-select="companySelected($event)"
             @input="companyInput($event)"
             :disabled="!model.Kur"
-            :inputProps="{ tabindex: '2' }"
           />
           <label :for="ids.company">Fatura Şirketi / Tedarikçi</label>
         </FloatLabel>
@@ -80,7 +78,6 @@
               :disabled="!model.Kur"
               v-model="model.FaturaNo"
               type="text"
-              tabindex="3"
             />
           </IconField>
           <label :for="ids.invoiceNo">Fatura No</label>
@@ -99,7 +96,6 @@
             :maxFractionDigits="2"
             :disabled="!model.Kur"
             @update:modelValue="calculatedTl($event)"
-            :tabindex="4"
           />
           <label :for="ids.totalTl">Fiyat (₺)</label>
         </FloatLabel>
@@ -115,7 +111,6 @@
             locale="tr-TR"
             :minFractionDigits="2"
             :maxFractionDigits="2"
-            :tabindex="5"
           />
           <label :for="ids.rate">Kur (TL)</label>
         </FloatLabel>
@@ -133,7 +128,6 @@
             :disabled="!model.Kur"
             class="filled-input"
             @update:modelValue="calculatedUsd($event)"
-            :tabindex="6"
           />
           <label :for="ids.price">Fiyat ($)</label>
         </FloatLabel>
@@ -375,7 +369,10 @@ export default {
           this.$emit("cost_saved_update_emit", this.model.Tarih)
           useAppToast().success("Başarıyla kaydedildi.")
 
-          /* Guncellemede form acik kalir (orijinal davranis). */
+          /*
+           * Yeni kayitta diyalog acik kalir (sayfa `status` true iken
+           * kapatmiyor) ve alanlar burada temizlenir -- kur/tarih haric.
+           */
           if (this.status) this.resetForm()
         })
         .catch((err) => {
@@ -399,6 +396,17 @@ export default {
      * alanlar arasinda OLMAMASIYDI -- yani eski dolar tutari formda
      * kaliyor, bir sonraki kayda tasiniyordu.
      */
+    /*
+     * KUR ve TARIH BILINCLI OLARAK SIFIRLANMIYOR.
+     *
+     * Onceki hali Kur'u 0, Tarih'i null yapiyordu; Kur 0 olunca
+     * asagidaki alanlarin hepsi `:disabled="!model.Kur"` ile pasife
+     * dusuyor ve kullanici her kayittan sonra "Kuru Getir"e basmak
+     * zorunda kaliyordu. Ayni gun icin arka arkaya maliyet girilen bir
+     * ekranda kur bir kez cekilir, sonra sabit kalir; degistirmek
+     * isteyen tarihi secip "Kuru Getir"e basar (rateFetched Kur'u
+     * uzerine yazar).
+     */
     resetForm() {
       Object.assign(this.model, {
         FaturaFirma: null,
@@ -407,10 +415,8 @@ export default {
         Fiyat: 0,
         FiyatUsd: 0,
         ID: 0,
-        Kur: 0,
         MaliyetTurId: null,
         MaliyetFirma: null,
-        Tarih: null,
       })
 
       this.selectedCompany = null
@@ -572,4 +578,24 @@ export default {
        oldugu icin konsola fonksiyonun kendisi basiliyordu (computed
        surumu yorumdaydi).
   [21] name: "CostForm" -- auto-import adiyla celisiyordu, gereksiz.
+
+  [22] Elle verilen tabindex'ler (1..6) KALDIRILDI -- Tab sirasi bozuktu:
+       Fatura Sirketi'nden Tab'a basinca Fatura No ATLANIP dogrudan
+       Fiyat (TL) alanina gidiliyordu. Iki sebep birden:
+         - AutoComplete ve InputNumber'in PrimeVue 4'te `inputProps`
+           prop'u YOK. `:inputProps="{ tabindex: 1 }"` kok <span>'e
+           `inputprops` attribute'u olarak dusuyor, ic input ise
+           AutoComplete'in kendi `tabindex` prop'unun varsayilani olan
+           0'i aliyordu. InputNumber'da da `tabindex` prop'u olmadigi
+           icin deger kok <span>'e gidiyor, input'a hic ulasmiyordu
+           (ustelik <span> boylece gereksiz bir Tab duragi oluyordu).
+         - Fatura No (InputText) tabindex=3 ALIYORDU; pozitif tabindex
+           tur icinde 0'lardan ONCE gezilir, yani 0 olan iki
+           AutoComplete'ten sonraki durak DOM sirasindaki bir sonraki
+           0, yani Fiyat (TL) input'u oluyordu.
+       DOM sirasi istenen sira ile birebir ayni oldugu icin tabindex'e
+       hic gerek yok; hepsi 0 (varsayilan) kalinca sira dogru.
+  [23] resetForm() Kur ve Tarih'i artik sifirlamiyor; kaydetten sonra
+       diyalog acik kaldigi icin kur bir kez cekilip sabit kaliyor
+       (ayrinti resetForm()'un ustunde).
 -->
