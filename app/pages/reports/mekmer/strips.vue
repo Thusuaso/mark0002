@@ -1627,11 +1627,71 @@ export default {
     rateFetched(event) {
       this.model.currency = event.rate;
     },
-    molozTonInput(event) {
-      this.moloz_model.total = parseFloat(this.moloz_model.price_tl * event);
-      this.moloz_model.total_usd = parseFloat(
-        this.moloz_model.price_usd * event
+    /*
+     * [!] InputNumber'IN @input OLAYI SAYI DEGIL, NESNE GONDERIYOR.
+     *
+     * PrimeVue 4'te InputNumber `input` olayini
+     *     { originalEvent, value, formattedValue }
+     * govdesiyle emit ediyor. Moloz formundaki uc alan (Ton / TL / USD)
+     * bu nesneyi DOGRUDAN aritmetige sokuyordu:
+     *     event / this.moloz_model.currency   ->  NaN
+     *     event * this.moloz_model.ton        ->  NaN
+     * Sonuc: TL girilince USD, USD girilince TL ve iki toplam da NaN
+     * oluyordu -- ekranda "NaN", kaydedilirse veritabanina da NaN.
+     *
+     * Ustelik basta duran "sifirla" kontrolu NaN'i yakalayamiyordu:
+     * `isNaN(event)` nesne icin true donse de metot RETURN ETMIYOR,
+     * hemen altindaki satirlar sifirlari NaN ile tekrar eziyordu.
+     *
+     * Cozum: olaydan sayiyi molozSayi() ile cikar, tureyen alanlari
+     * TEK yerden (molozHesapla) hesapla.
+     */
+    /*
+     * Olay govdesinden / modelden SAYI cikarir; cikmiyorsa 0.
+     *
+     * Nesne de (olay) ciplak sayi da (model alani) kabul ediyor: boylece
+     * olay govdesi surumle degisse bile hesap NaN'a dusmuyor. Metin
+     * gelirse (kur TCMB'den metin olarak geliyor, orn. "42.1234")
+     * virgul/nokta ayirici normalize ediliyor.
+     */
+    molozSayi(deger) {
+      const ham =
+        deger !== null && typeof deger === "object" ? deger.value : deger;
+
+      if (ham === null || ham === undefined || ham === "") return 0;
+
+      const sayi =
+        typeof ham === "string"
+          ? parseFloat(ham.replace(/[^\d,.-]/g, "").replace(",", "."))
+          : Number(ham);
+
+      return Number.isFinite(sayi) ? sayi : 0;
+    },
+    /*
+     * Para alanlari 2 BASAMAGA yuvarlaniyor.
+     *
+     * 4212,34 / 42,1234 = 100.00000000000001 -- InputNumber bunu
+     * "100,00" gosterir ama MODELDE ve kayitta uzun hali duruyordu.
+     * Gosterilenle kaydedilen ayni olsun diye tureyen her deger
+     * burada kirpiliyor.
+     */
+    molozYuvarla(sayi) {
+      return Math.round(sayi * 100) / 100;
+    },
+    /* Iki toplam HER ZAMAN modeldeki birim fiyat x ton. */
+    molozHesapla() {
+      const ton = this.molozSayi(this.moloz_model.ton);
+
+      this.moloz_model.total = this.molozYuvarla(
+        this.molozSayi(this.moloz_model.price_tl) * ton
       );
+      this.moloz_model.total_usd = this.molozYuvarla(
+        this.molozSayi(this.moloz_model.price_usd) * ton
+      );
+    },
+    molozTonInput(event) {
+      this.moloz_model.ton = this.molozSayi(event);
+      this.molozHesapla();
     },
     molozDatatableSelected(event) {
       this.new_button_status_moloz = false;
@@ -1645,6 +1705,10 @@ export default {
       this.moloz_model.price_usd = event.data.PriceUsd;
       this.moloz_model.currency = event.data.Currency;
       this.moloz_model.total = event.data.Total;
+      /* TotalUsd OKUNMUYORDU: kayit acildiginda "Toplam ($)" onceki
+         kaydin degerinde kaliyor, hicbir alana dokunulmazsa o yanlis
+         deger kaydediliyordu. */
+      this.moloz_model.total_usd = event.data.TotalUsd;
       this.moloz_model.irsaliye_no = event.data.İrsaliyeNo;
       this.moloz_model.fatura_no = event.data.FaturaNo;
       this.selectedDate = fromIsoDate(event.data.Date);
@@ -1697,43 +1761,30 @@ export default {
         this.total_moloz.total_usd += x.TotalUsd;
       });
     },
+    /*
+     * TL girilir -> USD tureyor. Kur 0/bos ise cevrim YAPILMIYOR:
+     * tl / 0 = Infinity, ekranda yine anlamsiz bir deger cikardi.
+     * (Kur gelmeden alanlar zaten `:disabled="!moloz_model.currency"`
+     * ile kapali, bu yalnizca ikinci bir emniyet.)
+     */
     molozTlInput(event) {
-      if (
-        event == 0 ||
-        event == null ||
-        event == undefined ||
-        event == "" ||
-        isNaN(event)
-      ) {
-        this.moloz_model.price_tl = 0;
+      const tl = this.molozSayi(event);
+      const kur = this.molozSayi(this.moloz_model.currency);
 
-        this.moloz_model.price_usd = 0;
-        this.moloz_model.total = 0;
-        this.moloz_model.total_usd = 0;
-      }
-      this.moloz_model.price_usd = event / this.moloz_model.currency;
-      this.moloz_model.total = event * this.moloz_model.ton;
+      this.moloz_model.price_tl = tl;
+      this.moloz_model.price_usd = kur > 0 ? this.molozYuvarla(tl / kur) : 0;
 
-      this.moloz_model.total_usd =
-        this.moloz_model.price_usd * this.moloz_model.ton;
+      this.molozHesapla();
     },
+    /* USD girilir -> TL tureyor (kur ile carpim; bolme yok). */
     molozUsdInput(event) {
-      if (
-        event == 0 ||
-        event == null ||
-        event == undefined ||
-        event == "" ||
-        isNaN(event)
-      ) {
-        this.moloz_model.price_tl = 0;
-        this.moloz_model.price_usd = 0;
+      const usd = this.molozSayi(event);
+      const kur = this.molozSayi(this.moloz_model.currency);
 
-        this.moloz_model.total = 0;
-        this.moloz_model.total_usd = 0;
-      }
-      this.moloz_model.price_tl = event * this.moloz_model.currency;
-      this.moloz_model.total = this.moloz_model.price_tl * this.moloz_model.ton;
-      this.moloz_model.total_usd = event * this.moloz_model.ton;
+      this.moloz_model.price_usd = usd;
+      this.moloz_model.price_tl = this.molozYuvarla(usd * kur);
+
+      this.molozHesapla();
     },
     molozPriceStatusSelected(event) {
       this.disabled_calendar_moloz = false;
