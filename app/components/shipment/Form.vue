@@ -548,11 +548,13 @@ export default {
          * Yani kullanici basarili bir sevkiyattan sonra sayfayi
          * yenilemek zorunda kaliyordu.
          *
-         * Dogru action, bu ekranin verisini yukleyen action'in aynisi:
-         * pages/operation/shipment.vue de `setOrderProductionList()`
-         * cagiriyor (order.ts:274) ve liste `orderList`e yaziliyor.
+         * Dogru action, bu ekranin verisini yukleyen action'in aynisi.
+         * ARTIK sharedStore: Orders autocomplete'i orderStore'un
+         * Mekmar-only listesinden shared store'un TUM sevk edilmemis
+         * PO listesine tasindi (bkz. pages/operation/shipment.vue).
+         * Yanlis store yenilenirse sevk edilen PO listede kaliyordu.
          */
-        this.orderStore.setOrderProductionList()
+        this.sharedStore.setOrderProductionList()
         this.save_button_disabled = false
         this.reset()
       } else {

@@ -1,32 +1,35 @@
 <template>
   <div class="container">
     <!--
-      GETTER ADI DUZELTILDI: `getOrderProductionList` order store'da
-      TANIMLI DEGIL (bkz. app/stores/order.ts getters blogu); liste
-      getter'inin adi `getOrderList`.
+      [!] ORDERS LISTESI DEGISTI: orderStore.getOrderList ->
+      sharedStore.getOrderProductionList
 
-      Eski hali hata ATMIYORDU, sessizce `undefined` donuyordu: yani
-      ShipmentForm'a `orders` olarak undefined gidiyor ve "Orders"
-      autocomplete'i BOS kaliyordu. Sayfa veriyi zaten asagida
-      `setOrderProductionList()` ile cekiyor ve o action listeyi
-      `MUT_setOrderList` uzerinden `orderList`e yaziyor -- yani veri
-      vardi, yalnizca okundugu getter adi yanlisti.
+      Eski kaynak (/order/production/list) iki yerden kisitliyordu:
+        1) `where s.SiparisDurumID = 2 and m.Marketing = 'Mekmar'`
+           -> Mekmer / Ic Piyasa / Imperial Homes siparisleri
+           autocomplete'te HIC gorunmuyordu.
+        2) Sorgu `inner join YeniTeklif_UlkeTB` ve
+           `inner join FaturaKesilmeTB` iceriyor; Ulke veya fatura
+           kesim turu girilmemis (NULL) bir siparis sessizce
+           dusuyordu -- Mekmar PO'larinin bir kismi da bu yuzden
+           listede yoktu.
 
-      Alt nottaki "mapGetters(['getOrderProductionList']) -> orderStore"
-      satiri Nuxt 2'deki ADI oldugu gibi tasimis; pilotta getter
-      `getOrderList` olarak duruyor.
+      Yeni kaynak (/orders/production/list) sadece
+      `where s.SiparisDurumID in (1,2)` kullanir: pazarlama firmasi
+      ayrimi ve join filtresi olmadan TUM sevk edilmemis PO'lar.
+      Form zaten secimden yalnizca SiparisNo'yu kullaniyor
+      (optionLabel="SiparisNo", @item-select -> SiparisNo), bu yuzden
+      hafif liste yeterli.
     -->
-    <ShipmentForm :orders="orderStore.getOrderList" />
+    <ShipmentForm :orders="sharedStore.getOrderProductionList" />
   </div>
 </template>
 
 <script>
-import { useOrderStore } from "~/stores/order"
-
 export default {
   computed: {
-    orderStore() {
-      return useOrderStore()
+    sharedStore() {
+      return useSharedStore()
     },
   },
 
@@ -55,15 +58,13 @@ export default {
  * bos dizide find() undefined donuyor ve fiyat uyarisinda firma adi
  * yerine "Tedarikçi" yazisi cikiyordu (Form.vue:412).
  */
-const orderStore = useOrderStore()
+const shipmentSharedStore = useSharedStore()
 
 await useAsyncData(
   "operation-shipment",
-  () => orderStore.setOrderProductionList(),
+  () => shipmentSharedStore.setOrderProductionList(),
   { server: false },
 )
-
-const shipmentSharedStore = useSharedStore()
 
 await useReferenceData("operation-shipment-reference", [
   ["supplierList", () => shipmentSharedStore.setSupplierList()],
@@ -77,10 +78,19 @@ await useReferenceData("operation-shipment-reference", [
 
   ELLE YAPILAN ZORUNLU DEGISIKLIKLER:
 
-  [x] mapGetters(["getOrderProductionList"]) -> orderStore
+  [x] mapGetters(["getOrderProductionList"])
+         -> sharedStore.getOrderProductionList
   [x] this.$store.dispatch("setOrderProductionList")
-         -> orderStore.setOrderProductionList()
-      (Ikisi de pilotta zaten tasinmis: app/stores/order.ts:274)
+         -> sharedStore.setOrderProductionList()
+
+      [!] BU IKI SATIR BIR SURE YANLIS STORE'A BAGLIYDI: Nuxt 2'deki
+      `getOrderProductionList` / `setOrderProductionList` cifti SHARED
+      modulune ait (/orders/production/list -- tum sevk edilmemis
+      PO'lar). Pilotta ayni ada sahip order store eylemine
+      (/order/production/list -- yalnizca Mekmar) baglanmisti; bu
+      yuzden Mekmer PO'lari ve ulke/fatura turu bos olan Mekmar
+      PO'lari Orders listesinde gorunmuyordu. Ad cakismasi
+      pages/selection/input.vue:75 notunda da anlatiliyor.
   [x] <shipmentForm> -> <ShipmentForm>
   [x] created() -> <script setup> + useAsyncData({ server: false })
 
