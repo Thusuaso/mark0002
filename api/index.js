@@ -18373,6 +18373,18 @@ app.get("/order/products/normal/:po", (req, res) => {
   });
 });
 
+/*
+ * MIKTAR DOLU URUN DE LISTEDE KALIYOR.
+ *
+ * Bu uc seleksiyon girisindeki "Select a product" listesini dolduruyor
+ * (app/stores/selection.ts -> setSelectionProductionProductsList).
+ * Sorguda su kosul vardi:
+ *     dbo.Production_Total_Control_Fk(s.SiparisNo,su.UrunKartID) < su.Miktar
+ * yani siparis kalemi icin uretilen miktar siparis miktarina ulasinca
+ * urun listeden DUSUYOR ve o kaleme artik kasa atanamiyordu. Gercekte
+ * fazla uretim / yeniden kasalama olagan oldugu icin kosul kaldirildi;
+ * miktar dolu olsa da kalem listede cikiyor.
+ */
 app.get("/order/products/:po", (req, res) => {
   const sql = `select su.ID,su.UrunBirimID,s.SiparisNo,uk.ID as UrunKartId,k.KategoriAdi,ur.UrunAdi,yk.YuzeyIslemAdi,ol.En,ol.Boy,ol.Kenar,su.TedarikciID,(t.FirmaAdi + '/' + k.KategoriAdi + '/' + ur.UrunAdi + '/' + yk.YuzeyIslemAdi + '/' + ol.En + 'x' + ol.Boy + 'x' + ol.Kenar) as Aciklama from SiparislerTB s
                 inner join SiparisUrunTB su on su.SiparisNo = s.SiparisNo
@@ -18383,7 +18395,7 @@ app.get("/order/products/:po", (req, res) => {
                 inner join OlculerTB ol on ol.ID = uk.OlcuID
                 inner join TedarikciTB t on t.ID = su.TedarikciID
                 
-                where s.SiparisDurumID in (1,2) and dbo.Production_Total_Control_Fk(s.SiparisNo,su.UrunKartID) < su.Miktar and  s.SiparisNo='${req.params.po}'
+                where s.SiparisDurumID in (1,2) and  s.SiparisNo='${req.params.po}'
     `;
   mssql.query(sql, (err, products) => {
     res.status(200).json({
