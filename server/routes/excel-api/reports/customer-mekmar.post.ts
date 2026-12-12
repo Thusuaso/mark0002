@@ -39,6 +39,41 @@ interface CustomerRow {
   MailAdresi?: string | null
   SatisciAdi?: string | null
   Temsilci?: string | null
+
+  /* Formdaki dort onay kutusu -- bkz. ONAY KUTUSU SUTUNLARI notu. */
+  Devir?: number | boolean | null
+  Ozel?: number | boolean | null
+  Takip?: number | boolean | null
+  SonKullanici?: number | boolean | null
+}
+
+/*
+ * ---------------------------------------------------------------------
+ * ONAY KUTUSU SUTUNLARI (J-M) -- PYTHON'DA YOKTU, EKLENDI
+ * ---------------------------------------------------------------------
+ * Python ucu ve sablon yalnizca 9 sutun uretiyordu; formdaki
+ * (app/components/customer/mekmar/Form.vue) Assigned / Personal /
+ * Follow / Last Orderer kutulari Excel'e HIC dusmuyordu.
+ *
+ * Sablonda bu sutunlarin BASLIGI DA YOK, bu yuzden basliklar burada
+ * yaziliyor; stil I1'den kopyalaniyor (yayarak -- exceljs'te stil
+ * nesnesi paylasimli, bkz. server/utils/xlsx-template.ts restyle()
+ * notu).
+ *
+ * Gosterim ekrandaki listeyle ayni: isaretli "✓", degil "X"
+ * (app/components/customer/mekmar/List.vue).
+ *
+ * Veri zaten govdede geliyordu: /customer/mekmar/list `select m.*`
+ * yaptigi icin Devir/Ozel/Takip/SonKullanici alanlari listede mevcut
+ * (api/index.js).
+ */
+const CHECK_HEADERS = ["Assigned", "Personal", "Follow", "Last Orderer"] as const
+
+const CHECK_COL_WIDTH = 14
+
+/** DB'den 1/0, true/false ya da NULL gelebiliyor. */
+function tick(v: number | boolean | null | undefined): string {
+  return v ? "✓" : "X"
 }
 
 export default defineEventHandler(async (event) => {
@@ -47,6 +82,15 @@ export default defineEventHandler(async (event) => {
   const buffer = await fillTemplate(
     { template: "mekmar_customer.xlsx", sheetName: "Sayfa1" },
     (sheet) => {
+      /* Basliklar: sablonda 9. sutuna kadar var, J-M burada uretiliyor. */
+      const headerStyle = sheet.getCell(1, 9).style
+      CHECK_HEADERS.forEach((label, i) => {
+        const cell = sheet.getCell(1, 10 + i)
+        cell.value = label
+        cell.style = { ...headerStyle }
+        sheet.getColumn(10 + i).width = CHECK_COL_WIDTH
+      })
+
       let satir = 2
 
       for (const item of rows) {
@@ -60,12 +104,18 @@ export default defineEventHandler(async (event) => {
           item.MailAdresi ?? null,
           item.SatisciAdi ?? null,
           item.Temsilci ?? null,
+          tick(item.Devir),
+          tick(item.Ozel),
+          tick(item.Takip),
+          tick(item.SonKullanici),
         ]
 
         values.forEach((v, i) => {
           const cell = sheet.getCell(satir, i + 1)
           cell.value = v as never
           borderOnly(cell)
+          /* Onay kutusu sutunlari ortali -- metin sutunlari degismiyor. */
+          if (i + 1 >= 10) cell.style = { border: THIN, alignment: CENTER }
         })
 
         satir += 1
