@@ -45,6 +45,9 @@ interface CustomerRow {
   Ozel?: number | boolean | null
   Takip?: number | boolean | null
   SonKullanici?: number | boolean | null
+
+  /* Musteri tipi kisaltmasi -- bkz. TYPE SUTUNU notu. */
+  MusteriTipi?: string | null
 }
 
 /*
@@ -67,7 +70,34 @@ interface CustomerRow {
  * yaptigi icin Devir/Ozel/Takip/SonKullanici alanlari listede mevcut
  * (api/index.js).
  */
-const CHECK_HEADERS = ["Assigned", "Personal", "Follow", "Last Orderer"] as const
+
+/*
+ * ---------------------------------------------------------------------
+ * TYPE SUTUNU (N) -- musteri tipi kisaltmasi
+ * ---------------------------------------------------------------------
+ * Formdaki "Type" acilir menusunun degeri
+ * (app/components/customer/mekmar/Form.vue): EU WS AC CT DV FB.
+ *
+ * Excel'de TAM AD DEGIL KISALTMA var -- istek kisaltmalar uzerineydi,
+ * tam adlar yalnizca formdaki menude duruyor.
+ *
+ * Bu sutunun basligi da sablonda YOK; onay kutulariyla ayni sekilde
+ * kodda uretiliyor. Degeri null olabilir: tip zorunlu degil ve mevcut
+ * musterilerin tamami bos (bkz. api/sql/MusterilerTB_MusteriTipi.sql).
+ * Onay kutularindaki gibi "X" YAZILMIYOR -- orada "X" isaretlenmemis
+ * demek, burada ise bos hucre "henuz girilmemis" demek ve bunu bir
+ * harfle gostermek bir tipmis izlenimi verirdi.
+ */
+const GENERATED_HEADERS = [
+  "Assigned",
+  "Personal",
+  "Follow",
+  "Last Orderer",
+  "Type",
+] as const
+
+/** Sablonda baslik bulunan son sutun; uretilenler bunu izliyor. */
+const FIRST_GENERATED_COL = 10
 
 const CHECK_COL_WIDTH = 14
 
@@ -82,13 +112,14 @@ export default defineEventHandler(async (event) => {
   const buffer = await fillTemplate(
     { template: "mekmar_customer.xlsx", sheetName: "Sayfa1" },
     (sheet) => {
-      /* Basliklar: sablonda 9. sutuna kadar var, J-M burada uretiliyor. */
+      /* Basliklar: sablonda 9. sutuna kadar var, J-N burada uretiliyor. */
       const headerStyle = sheet.getCell(1, 9).style
-      CHECK_HEADERS.forEach((label, i) => {
-        const cell = sheet.getCell(1, 10 + i)
+      GENERATED_HEADERS.forEach((label, i) => {
+        const col = FIRST_GENERATED_COL + i
+        const cell = sheet.getCell(1, col)
         cell.value = label
         cell.style = { ...headerStyle }
-        sheet.getColumn(10 + i).width = CHECK_COL_WIDTH
+        sheet.getColumn(col).width = CHECK_COL_WIDTH
       })
 
       let satir = 2
@@ -108,14 +139,17 @@ export default defineEventHandler(async (event) => {
           tick(item.Ozel),
           tick(item.Takip),
           tick(item.SonKullanici),
+          item.MusteriTipi ?? null,
         ]
 
         values.forEach((v, i) => {
           const cell = sheet.getCell(satir, i + 1)
           cell.value = v as never
           borderOnly(cell)
-          /* Onay kutusu sutunlari ortali -- metin sutunlari degismiyor. */
-          if (i + 1 >= 10) cell.style = { border: THIN, alignment: CENTER }
+          /* Uretilen sutunlar ortali -- metin sutunlari degismiyor. */
+          if (i + 1 >= FIRST_GENERATED_COL) {
+            cell.style = { border: THIN, alignment: CENTER }
+          }
         })
 
         satir += 1

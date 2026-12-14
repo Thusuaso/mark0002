@@ -4808,9 +4808,16 @@ app.post("/customer/mekmar/save", async (req, res) => {
     request.input("Notlar", mssql.NVarChar, safe(req.body.Notlar));
     request.input("SonKullanici", mssql.NVarChar, safe(req.body.SonKullanici));
     request.input("KayitTarihi", mssql.VarChar, safe(req.body.KayitTarihi));
+    /* safe() DEGIL: tip secilmediginde null yazilmali, "" degil --
+       gerekcesi api/sql/MusterilerTB_MusteriTipi.sql */
+    request.input(
+      "MusteriTipi",
+      mssql.NVarChar,
+      req.body.MusteriTipi || null
+    );
 
     const results = await request.query(
-      "insert into MusterilerTB(FirmaAdi,Unvan,Adres,Ulke,UlkeId,Marketing,Aktif,Sira,Mt_No,MusteriTemsilciId,KullaniciID,MailAdresi,Telefon,Devir,Ozel,MusteriOncelik,Satisci,Takip,Notlar,SonKullanici,KayitTarihi) VALUES(@FirmaAdi,@Unvan,@Adres,@Ulke,@UlkeId,@Marketing,@Aktif,@Sira,@Mt_No,@TemsilciId,@KullaniciID,@MailAdresi,@Telefon,@Devir,@Ozel,@MusteriOncelik,@SatisciId,@Takip,@Notlar,@SonKullanici,@KayitTarihi)"
+      "insert into MusterilerTB(FirmaAdi,Unvan,Adres,Ulke,UlkeId,Marketing,Aktif,Sira,Mt_No,MusteriTemsilciId,KullaniciID,MailAdresi,Telefon,Devir,Ozel,MusteriOncelik,Satisci,Takip,Notlar,SonKullanici,KayitTarihi,MusteriTipi) VALUES(@FirmaAdi,@Unvan,@Adres,@Ulke,@UlkeId,@Marketing,@Aktif,@Sira,@Mt_No,@TemsilciId,@KullaniciID,@MailAdresi,@Telefon,@Devir,@Ozel,@MusteriOncelik,@SatisciId,@Takip,@Notlar,@SonKullanici,@KayitTarihi,@MusteriTipi)"
     );
     res.status(200).json({ status: results.rowsAffected[0] == 1 });
   } catch (err) {
@@ -4855,10 +4862,16 @@ app.put("/customer/mekmar/update", async (req, res) => {
     request.input("Takip", mssql.NVarChar, safe(req.body.Takip));
     request.input("Notlar", mssql.NVarChar, safe(req.body.Notlar));
     request.input("SonKullanici", mssql.NVarChar, safe(req.body.SonKullanici));
+    /* safe() DEGIL -- bkz. /customer/mekmar/save icindeki ayni not. */
+    request.input(
+      "MusteriTipi",
+      mssql.NVarChar,
+      req.body.MusteriTipi || null
+    );
     request.input("ID", mssql.Int, parseInt(req.body.ID) || 0);
 
     const results = await request.query(
-      `update MusterilerTB SET FirmaAdi=@FirmaAdi,Unvan=@Unvan,Adres=@Adres,Ulke=@Ulke,UlkeId=@UlkeId,Marketing=@Marketing,MusteriTemsilciId=@TemsilciId,MailAdresi=@MailAdresi,Telefon=@Telefon,Devir=@Devir,Ozel=@Ozel,MusteriOncelik=@MusteriOncelik,Satisci=@SatisciId,Takip=@Takip,Notlar=@Notlar,SonKullanici=@SonKullanici WHERE ID=@ID`
+      `update MusterilerTB SET FirmaAdi=@FirmaAdi,Unvan=@Unvan,Adres=@Adres,Ulke=@Ulke,UlkeId=@UlkeId,Marketing=@Marketing,MusteriTemsilciId=@TemsilciId,MailAdresi=@MailAdresi,Telefon=@Telefon,Devir=@Devir,Ozel=@Ozel,MusteriOncelik=@MusteriOncelik,Satisci=@SatisciId,Takip=@Takip,Notlar=@Notlar,SonKullanici=@SonKullanici,MusteriTipi=@MusteriTipi WHERE ID=@ID`
     );
     res.status(200).json({ status: results.rowsAffected[0] == 1 });
   } catch (err) {

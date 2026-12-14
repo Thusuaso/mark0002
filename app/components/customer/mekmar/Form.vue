@@ -83,6 +83,24 @@
               optionLabel="priority"
             />
           </div>
+          <!--
+            Musteri tipi -- bkz. data() -> customerTypes.
+            showClear: tip ZORUNLU DEGIL, secimi geri almanin bir yolu
+            olmali (mevcut kayitlarin tamami bos geliyor).
+          -->
+          <div class="col">
+            <FloatLabel>
+              <Select
+                v-model="selectedCustomerType"
+                inputId="customertype"
+                :options="customerTypes"
+                class="w-100"
+                optionLabel="label"
+                showClear
+              />
+              <label for="customertype">Type</label>
+            </FloatLabel>
+          </div>
         </div>
         <div class="row mb-3">
           <div class="col">
@@ -246,6 +264,27 @@ export default {
       filteredOrderer: null,
       selectedPriority: null,
       priorities: [{ priority: "A" }, { priority: "B" }, { priority: "C" }],
+      selectedCustomerType: null,
+      /*
+       * MUSTERI TIPI
+       *
+       * Veritabanina YALNIZCA `code` yaziliyor (MusterilerTB.MusteriTipi,
+       * bkz. api/sql/MusterilerTB_MusteriTipi.sql); tam adlar burada
+       * duruyor ve Excel ciktisi da kisaltmayi gosteriyor.
+       *
+       * Etikette kisaltma da yaziyor ("EU - End User"): kullanici
+       * Excel'de kisaltmayi gorecek, menude ikisini yan yana gormezse
+       * hangi harfin hangi tur oldugunu baska bir yerden ogrenmesi
+       * gerekirdi.
+       */
+      customerTypes: [
+        { code: "EU", label: "EU - End User" },
+        { code: "WS", label: "WS - Wholeseller" },
+        { code: "AC", label: "AC - Architect" },
+        { code: "CT", label: "CT - Contractor" },
+        { code: "DV", label: "DV - Developer" },
+        { code: "FB", label: "FB - Fabricator" },
+      ],
       selectedOrderYear: null,
       modelValue: null,
     };
@@ -260,6 +299,11 @@ export default {
   methods: {
     update() {
       this.modelValue.MusteriOncelik = this.selectedPriority.priority;
+      /* Tip zorunlu degil -- secilmediyse null (bos "" DEGIL, gerekcesi
+         api/sql/MusterilerTB_MusteriTipi.sql). */
+      this.modelValue.MusteriTipi = this.selectedCustomerType
+        ? this.selectedCustomerType.code
+        : null;
       this.modelValue.Temsilci = this.selectedRepresentative.KullaniciAdi;
       this.modelValue.TemsilciId = this.selectedRepresentative.ID;
       this.modelValue.Satisci = this.selectedOrderer.KullaniciAdi;
@@ -293,6 +337,11 @@ export default {
     },
     save() {
       this.modelValue.MusteriOncelik = this.selectedPriority.priority;
+      /* Tip zorunlu degil -- secilmediyse null (bos "" DEGIL, gerekcesi
+         api/sql/MusterilerTB_MusteriTipi.sql). */
+      this.modelValue.MusteriTipi = this.selectedCustomerType
+        ? this.selectedCustomerType.code
+        : null;
       this.modelValue.Temsilci = this.selectedRepresentative.KullaniciAdi;
       this.modelValue.TemsilciId = this.selectedRepresentative.ID;
       this.modelValue.Satisci = this.selectedOrderer.KullaniciAdi;
@@ -377,6 +426,11 @@ export default {
       this.selectedPriority = this.priorities.find(
         (x) => x.priority == this.modelValue.MusteriOncelik
       );
+      /* find() bulamazsa undefined doner; Select'e null gerekiyor
+         (undefined'da bileşen "secili yok" durumuna dusmuyor). */
+      this.selectedCustomerType =
+        this.customerTypes.find((x) => x.code == this.modelValue.MusteriTipi) ||
+        null;
     },
     searchCountry(event) {
       let results;

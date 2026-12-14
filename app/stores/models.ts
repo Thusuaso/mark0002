@@ -626,6 +626,8 @@ export const useModelsStore = defineStore("models", {
             Devir: 0,
             Ozel: 0,
             MusteriOncelik: "",
+            /* EU WS AC CT DV FB -- api/sql/MusterilerTB_MusteriTipi.sql */
+            MusteriTipi: null,
             Satisci: "",
             Takip: 0,
             Notlar: "",
