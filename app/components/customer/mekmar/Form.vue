@@ -323,8 +323,94 @@ export default {
       if (!value || typeof value !== "object") return { ad: "", id: null };
       return { ad: value.KullaniciAdi ?? "", id: value.ID ?? null };
     },
+
+    /*
+     * ---------------------------------------------------------------
+     * HICBIR ALAN KAYDI ENGELLEMIYOR -- AMA EKSIKLER BILDIRILIYOR
+     * ---------------------------------------------------------------
+     * Istek: "herhangi bir sey eksik olsa da kaydetsin ama kayit
+     * yaparken eksikleri de bildirsin."
+     *
+     * Eskiden Priority ve Country de save()/update() icinde DOGRUDAN
+     * okunuyordu (`this.selectedPriority.priority`,
+     * `this.selectedCountry.UlkeAdi`); Representative/Seller'da
+     * duzeltilen cokmenin AYNISI bu iki alanda duruyordu -- bos
+     * birakilinca TypeError, dialog acik kaliyor, kayit HIC olmuyor.
+     * Artik hepsi bos gecilebiliyor.
+     *
+     * Onay kutulari (Assigned/Personal/Follow/Last Orderer) listede YOK:
+     * isaretsiz olmak bir eksiklik degil, bir DEGER (0).
+     */
+    eksikAlanlar() {
+      const bos = (v) => v === null || v === undefined || String(v).trim() === "";
+
+      const alanlar = [
+        ["Customer", bos(this.modelValue.FirmaAdi)],
+        ["Mail", bos(this.modelValue.MailAdresi)],
+        ["Company", bos(this.modelValue.Unvan)],
+        ["Address", bos(this.modelValue.Adres)],
+        ["Marketing", bos(this.modelValue.Marketing)],
+        ["Phone", bos(this.modelValue.Telefon)],
+        ["Priority", !this.selectedPriority],
+        ["Type", !this.selectedCustomerType],
+        ["Representative", !this.pickUser(this.selectedRepresentative).id],
+        ["Seller", !this.pickUser(this.selectedOrderer).id],
+        ["Country", !this.pickCountry().id],
+        ["Description", bos(this.modelValue.Notlar)],
+      ];
+
+      return alanlar.filter(([, eksik]) => eksik).map(([ad]) => ad);
+    },
+
+    /*
+     * Country de AutoComplete: secim yapilmadan yazilan metin v-model'e
+     * DUZ METIN olarak dusuyor, o yuzden pickUser ile ayni kontrol.
+     *
+     * [!] ULKESIZ KAYDEDILEN MUSTERI LISTEDE GORUNMEZ. Uc tarafi
+     *     UlkeId'yi `parseInt(...) || 0` ile yaziyor ve listeleme
+     *     sorgusu `from MusterilerTB m, YeniTeklif_UlkeTB u where
+     *     u.Id = m.UlkeId` -- yani IC BIRLESIM (api/index.js
+     *     /customer/mekmar/list). UlkeId 0 olan satir hicbir ulkeyle
+     *     eslesmedigi icin listeden DUSER; musteri kayitli kalir ama
+     *     ekranda bulunup duzeltilemez. Kayit yine de engellenmiyor
+     *     (istek bu yonde), ama eksik uyarisinda Country bu nedenle
+     *     AYRICA vurgulaniyor.
+     */
+    pickCountry() {
+      const value = this.selectedCountry;
+      if (!value || typeof value !== "object") return { ad: "", id: 0 };
+      return { ad: value.UlkeAdi ?? "", id: value.Id ?? 0 };
+    },
+
+    /*
+     * Eksikler BILGI olarak bildiriliyor, kayit engellenmiyor.
+     *
+     * Metin "kaydedildi" DEMIYOR: istegin sonucunu store bildiriyor
+     * (setMekmarCustomerSave/Update kendi basari/hata toast'ini atiyor)
+     * ve bu uyari istek daha sonuclanmadan gosteriliyor. "Kaydedildi"
+     * yazsaydi, kayit 500 donen bir durumda YANLIS bilgi olurdu.
+     */
+    eksikleriBildir(eksikler) {
+      if (!eksikler.length) return;
+
+      const detay = eksikler.join(", ");
+
+      /* Country ayrica vurgulaniyor -- gerekcesi pickCountry()'de. */
+      useAppToast().warn(
+        eksikler.includes("Country")
+          ? `Eksik alanlar: ${detay}. Ülke boş olduğu için bu müşteri listede görünmeyecek.`
+          : `Eksik alanlar: ${detay}`
+      );
+    },
     update() {
-      this.modelValue.MusteriOncelik = this.selectedPriority.priority;
+      /* Eksikler ONCE toplaniyor: asagidaki atamalar modelValue'yu
+         dolduruyor ve sonra bakilsa "bos" alan kalmazdi. */
+      const eksikler = this.eksikAlanlar();
+
+      /* Priority de bos gecilebiliyor -- bkz. eksikAlanlar(). */
+      this.modelValue.MusteriOncelik = this.selectedPriority
+        ? this.selectedPriority.priority
+        : "";
       /* Tip zorunlu degil -- secilmediyse null (bos "" DEGIL, gerekcesi
          api/sql/MusterilerTB_MusteriTipi.sql). */
       this.modelValue.MusteriTipi = this.selectedCustomerType
@@ -338,8 +424,10 @@ export default {
       this.modelValue.Satisci = satisci.ad;
       this.modelValue.SatisciId = satisci.id;
       this.modelValue.Aktif = 1;
-      this.modelValue.Ulke = this.selectedCountry.UlkeAdi;
-      this.modelValue.UlkeId = this.selectedCountry.Id;
+      /* Ulke ZORUNLU DEGIL -- bkz. pickCountry() icindeki [!] uyari. */
+      const ulke = this.pickCountry();
+      this.modelValue.Ulke = ulke.ad;
+      this.modelValue.UlkeId = ulke.id;
       this.modelValue.Mt_No = 2;
       if (this.modelValue.Devir) {
         this.modelValue.Devir = 1;
@@ -362,10 +450,18 @@ export default {
         this.modelValue.SonKullanici = 0;
       }
       this.customerStore.setMekmarCustomerUpdate(this.modelValue);
+      this.eksikleriBildir(eksikler);
       this.$emit("customer_mekmar_dialog", false);
     },
     save() {
-      this.modelValue.MusteriOncelik = this.selectedPriority.priority;
+      /* Eksikler ONCE toplaniyor: asagidaki atamalar modelValue'yu
+         dolduruyor ve sonra bakilsa "bos" alan kalmazdi. */
+      const eksikler = this.eksikAlanlar();
+
+      /* Priority de bos gecilebiliyor -- bkz. eksikAlanlar(). */
+      this.modelValue.MusteriOncelik = this.selectedPriority
+        ? this.selectedPriority.priority
+        : "";
       /* Tip zorunlu degil -- secilmediyse null (bos "" DEGIL, gerekcesi
          api/sql/MusterilerTB_MusteriTipi.sql). */
       this.modelValue.MusteriTipi = this.selectedCustomerType
@@ -379,8 +475,10 @@ export default {
       this.modelValue.Satisci = satisci.ad;
       this.modelValue.SatisciId = satisci.id;
       this.modelValue.Aktif = 1;
-      this.modelValue.Ulke = this.selectedCountry.UlkeAdi;
-      this.modelValue.UlkeId = this.selectedCountry.Id;
+      /* Ulke ZORUNLU DEGIL -- bkz. pickCountry() icindeki [!] uyari. */
+      const ulke = this.pickCountry();
+      this.modelValue.Ulke = ulke.ad;
+      this.modelValue.UlkeId = ulke.id;
       this.modelValue.KayitTarihi = toIsoDate(new Date());
       this.modelValue.Mt_No = 2;
       this.modelValue.KullaniciID = useCookie("userId").value;
@@ -411,6 +509,7 @@ export default {
             // this.$socket.socketIO.emit('customer_list_emit');
           };
       })
+      this.eksikleriBildir(eksikler);
       this.$emit("customer_mekmar_dialog", false);
     },
     deleteForm() {
