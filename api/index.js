@@ -4777,6 +4777,12 @@ app.get("/customer/mekmar/detail/orders/products/:po", async (req, res) => {
 app.post("/customer/mekmar/save", async (req, res) => {
   try {
     const safe = (val) => (val == null || val === undefined ? "" : String(val));
+    /* Bos/gecersiz -> null (0 DEGIL: 0 hicbir kullaniciyla eslesmez ama
+       "temsilci yok"u sahte bir id ile temsil etmis olurdu). */
+    const intOrNull = (val) => {
+      const n = parseInt(val);
+      return Number.isNaN(n) ? null : n;
+    };
 
     const request = new mssql.Request();
     request.input("FirmaAdi", mssql.NVarChar, safe(req.body.FirmaAdi));
@@ -4788,17 +4794,19 @@ app.post("/customer/mekmar/save", async (req, res) => {
     request.input("Aktif", mssql.NVarChar, safe(req.body.Aktif));
     request.input("Sira", mssql.NVarChar, safe(req.body.Sira));
     request.input("Mt_No", mssql.NVarChar, safe(req.body.Mt_No));
-    /* safe() DEGIL -- Representative/Seller BOS BIRAKILABILIR ve bos
-       alan "" degil null yazilmali: bu iki kolon (MusteriTemsilciId,
-       Satisci) KULLANICI ID'si tutuyor ve listeleme sorgusunda
-       `ku.ID = m.MusteriTemsilciId` diye KullaniciTB.ID ile
-       karsilastiriliyor -- oraya "" dusunce karsilastirma TUM listeyi
-       birden bozabilir, yalnizca o musteriyi degil. */
-    request.input(
-      "TemsilciId",
-      mssql.NVarChar,
-      req.body.TemsilciId || null
-    );
+    /* Representative/Seller BOS BIRAKILABILIR -> bos alan null.
+       mssql.Int VE safe() DEGIL, ikisinin de gerekcesi var:
+         - null: kolonlar (MusteriTemsilciId, Satisci) KULLANICI ID'si
+           tutuyor ve listeleme sorgusunda `ku.ID = m.MusteriTemsilciId`
+           diye KullaniciTB.ID ile karsilastiriliyor; "" oraya dusunce
+           int kolonda "Conversion failed" olur.
+         - mssql.Int: kolonlar INT (uretim veritabanindan sys.columns ile
+           okundu). ONCEDEN mssql.NVarChar yaziyordu ve safe() degeri
+           metne cevirdigi icin calisiyordu; safe() kaldirilinca ID HAM
+           SAYI olarak gecti ve mssql "Validation failed for parameter
+           'TemsilciId'. Invalid string." atip HER guncellemeyi 500
+           yapti. Tipi kolonun tipine cekmek iki sorunu da bitiriyor. */
+    request.input("TemsilciId", mssql.Int, intOrNull(req.body.TemsilciId));
     request.input(
       "KullaniciID",
       mssql.Int,
@@ -4813,8 +4821,8 @@ app.post("/customer/mekmar/save", async (req, res) => {
       mssql.NVarChar,
       safe(req.body.MusteriOncelik)
     );
-    /* safe() DEGIL -- bkz. TemsilciId icindeki ayni not. */
-    request.input("SatisciId", mssql.NVarChar, req.body.SatisciId || null);
+    /* bkz. TemsilciId icindeki ayni not. */
+    request.input("SatisciId", mssql.Int, intOrNull(req.body.SatisciId));
     request.input("Takip", mssql.NVarChar, safe(req.body.Takip));
     request.input("Notlar", mssql.NVarChar, safe(req.body.Notlar));
     request.input("SonKullanici", mssql.NVarChar, safe(req.body.SonKullanici));
@@ -4851,6 +4859,12 @@ app.delete("/customer/mekmar/delete/:id", async (req, res) => {
 app.put("/customer/mekmar/update", async (req, res) => {
   try {
     const safe = (val) => (val == null || val === undefined ? "" : String(val));
+    /* Bos/gecersiz -> null (0 DEGIL: 0 hicbir kullaniciyla eslesmez ama
+       "temsilci yok"u sahte bir id ile temsil etmis olurdu). */
+    const intOrNull = (val) => {
+      const n = parseInt(val);
+      return Number.isNaN(n) ? null : n;
+    };
 
     const request = new mssql.Request();
     request.input("FirmaAdi", mssql.NVarChar, safe(req.body.FirmaAdi));
@@ -4859,17 +4873,19 @@ app.put("/customer/mekmar/update", async (req, res) => {
     request.input("Ulke", mssql.NVarChar, safe(req.body.Ulke));
     request.input("UlkeId", mssql.Int, parseInt(req.body.UlkeId) || 0);
     request.input("Marketing", mssql.NVarChar, safe(req.body.Marketing));
-    /* safe() DEGIL -- Representative/Seller BOS BIRAKILABILIR ve bos
-       alan "" degil null yazilmali: bu iki kolon (MusteriTemsilciId,
-       Satisci) KULLANICI ID'si tutuyor ve listeleme sorgusunda
-       `ku.ID = m.MusteriTemsilciId` diye KullaniciTB.ID ile
-       karsilastiriliyor -- oraya "" dusunce karsilastirma TUM listeyi
-       birden bozabilir, yalnizca o musteriyi degil. */
-    request.input(
-      "TemsilciId",
-      mssql.NVarChar,
-      req.body.TemsilciId || null
-    );
+    /* Representative/Seller BOS BIRAKILABILIR -> bos alan null.
+       mssql.Int VE safe() DEGIL, ikisinin de gerekcesi var:
+         - null: kolonlar (MusteriTemsilciId, Satisci) KULLANICI ID'si
+           tutuyor ve listeleme sorgusunda `ku.ID = m.MusteriTemsilciId`
+           diye KullaniciTB.ID ile karsilastiriliyor; "" oraya dusunce
+           int kolonda "Conversion failed" olur.
+         - mssql.Int: kolonlar INT (uretim veritabanindan sys.columns ile
+           okundu). ONCEDEN mssql.NVarChar yaziyordu ve safe() degeri
+           metne cevirdigi icin calisiyordu; safe() kaldirilinca ID HAM
+           SAYI olarak gecti ve mssql "Validation failed for parameter
+           'TemsilciId'. Invalid string." atip HER guncellemeyi 500
+           yapti. Tipi kolonun tipine cekmek iki sorunu da bitiriyor. */
+    request.input("TemsilciId", mssql.Int, intOrNull(req.body.TemsilciId));
     request.input("MailAdresi", mssql.NVarChar, safe(req.body.MailAdresi));
     request.input("Telefon", mssql.NVarChar, safe(req.body.Telefon));
     request.input("Devir", mssql.NVarChar, safe(req.body.Devir));
@@ -4879,8 +4895,8 @@ app.put("/customer/mekmar/update", async (req, res) => {
       mssql.NVarChar,
       safe(req.body.MusteriOncelik)
     );
-    /* safe() DEGIL -- bkz. TemsilciId icindeki ayni not. */
-    request.input("SatisciId", mssql.NVarChar, req.body.SatisciId || null);
+    /* bkz. TemsilciId icindeki ayni not. */
+    request.input("SatisciId", mssql.Int, intOrNull(req.body.SatisciId));
     request.input("Takip", mssql.NVarChar, safe(req.body.Takip));
     request.input("Notlar", mssql.NVarChar, safe(req.body.Notlar));
     request.input("SonKullanici", mssql.NVarChar, safe(req.body.SonKullanici));
