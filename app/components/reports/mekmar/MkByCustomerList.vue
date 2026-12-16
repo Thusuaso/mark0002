@@ -32,6 +32,7 @@
         style="font-size: 85%"
         :sortOrder="-1"
         sortField="Toplam"
+        :rowClass="rowClass"
       >
         <Column
           field="musteri"
@@ -132,6 +133,46 @@
         >
           <template #body="slotProps">
             {{ slotProps.data.temsilci }}
+          </template>
+          <template #filter="{ filterModel, filterCallback }">
+            <InputText
+              type="text"
+              v-model="filterModel.value"
+              @input="filterCallback()"
+              class="p-column-filter"
+            />
+          </template>
+        </Column>
+
+        <!--
+          TYPE -- musteri tipi kisaltmasi (EU WS AC CT DV FB).
+
+          Kaynak MusterilerTB.MusteriTipi; rapor ucunda id'ye gore
+          eslenerek geliyor (server/routes/mk-api/reports/[year].get.ts).
+          Tam adlar yalnizca musteri formunun menusunde duruyor
+          (app/components/customer/mekmar/Form.vue) -- burada ve
+          Excel'de KISALTMA gorunuyor.
+
+          Suzgec komsu metin kolonlariyla ayni: tipi girilmemis
+          musteriler bos geldigi icin "EU" yazip sadece son
+          kullanicilari ayirmak tek yol.
+        -->
+        <Column
+          field="musteriTipi"
+          header="Type"
+          headerStyle="width:40px;"
+          bodyStyle="text-align:center"
+          :showFilterMenu="false"
+          :showFilterOperator="false"
+          :showClearButton="false"
+          :showApplyButton="false"
+          :showFilterMatchModes="false"
+          :showAddButton="false"
+          headerClass="tableHeader"
+          bodyClass="tableBody"
+        >
+          <template #body="slotProps">
+            {{ slotProps.data.musteriTipi }}
           </template>
           <template #filter="{ filterModel, filterCallback }">
             <InputText
@@ -311,8 +352,38 @@ export default {
         musteri: { value: null, matchMode: FilterMatchMode.STARTS_WITH },
         ulkeAdi: { value: null, matchMode: FilterMatchMode.STARTS_WITH },
         temsilci: { value: null, matchMode: FilterMatchMode.STARTS_WITH },
+        musteriTipi: { value: null, matchMode: FilterMatchMode.STARTS_WITH },
       },
     };
   },
+  methods: {
+    /*
+     * SON KULLANICI (EU) SATIRLARI GRI.
+     *
+     * Istek "tum satir isaretli olsun" seklindeydi; bu yuzden metin
+     * degil ZEMIN boyaniyor (diger listelerdeki .red-row yalnizca
+     * yazi rengini degistiriyor, 16 kolonluk bu tabloda bir satiri
+     * taramak icin zayif kalirdi).
+     *
+     * [!] PrimeVue rowClass'i HER SATIR icin calistiriyor -- burada
+     *     yalnizca alan okunuyor, cagri/hesap yok (bkz. order/Table.vue
+     *     rowClass2 notu: icine useCookie konunca her satirda Nuxt
+     *     cagrisi yapiliyordu).
+     */
+    rowClass(data) {
+      return data.musteriTipi === "EU" ? "eu-row" : "";
+    },
+  },
 };
 </script>
+
+<style scoped>
+/*
+ * Zemin HUCREYE veriliyor, <tr>'ye degil: PrimeVue satir zeminini
+ * td'ler uzerinden boyuyor, tr'ye verilen renk onlarin altinda
+ * kaliyor ve gorunmuyor.
+ */
+:deep(.eu-row) > td {
+  background: #d9d9d9 !important;
+}
+</style>

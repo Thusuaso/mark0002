@@ -443,12 +443,43 @@ const SADECE_ATILAN = [255, 236]
  */
 const IC_PIYASA = "İç Piyasa"
 
+/*
+ * ---------------------------------------------------------------------
+ * MUSTERI TIPI -- AYRI SORGU, CUNKU YORDAM BU ALANI DONMUYOR
+ * ---------------------------------------------------------------------
+ * Rapor tek bir sakli yordamdan besleniyor
+ * (musteri_bazinda_tum_genel_ciro_son_7) ve o yordam MusteriTipi'ni
+ * BILMIYOR -- kolon ondan sonra eklendi (commit 74c1e2e0f,
+ * api/sql/MusterilerTB_MusteriTipi.sql). Yordamin tanimini degistirmek
+ * yerine kolon BURADAN, id'ye gore eslenerek okunuyor: yordam 644
+ * satirlik bir ciro hesabi, onu tasimak bu isin karari degil.
+ *
+ * [!] KOLON SUNUCUDA ACIK OLMALI. Yoksa bu select patlar ve dbAll
+ *     yedi sorgunun tamamini reddettigi icin MK RAPORLARI SAYFASI
+ *     KOMPLE 500 doner (musteri kaydetme ucu gibi tek ekran degil).
+ *     Kolon zaten /customer/mekmar/save icin de zorunlu.
+ */
+const SQL_MUSTERI_TIPI = `
+select ID, MusteriTipi from MusterilerTB
+`
+
 async function byCustomerOrder() {
   /*
    * Sakli yordam: tanimi okunup saf okuma oldugu dogrulandi.
    * 644 satir, ~1.2 sn.
    */
-  const rows = await dbQuery<CiroRow>("exec musteri_bazinda_tum_genel_ciro_son_7")
+  const [rows, tipler] = await dbAll([
+    dbQuery<CiroRow>("exec musteri_bazinda_tum_genel_ciro_son_7"),
+    dbQuery<{ ID: number; MusteriTipi: string | null }>(SQL_MUSTERI_TIPI),
+  ])
+
+  /*
+   * Bos string DE null sayiliyor: kolon null tutuyor ama eski
+   * kayitlarda "" gorulurse ekranda/Excel'de gorunmez bir deger
+   * olarak kalmasi, "tip girilmemis" ile ayni anlama geliyor.
+   */
+  const tipById = new Map<number, string | null>()
+  for (const t of tipler) tipById.set(t.ID, t.MusteriTipi || null)
 
   const byId = new Map<number, CiroRow>()
   for (const r of rows) if (!byId.has(r.MusteriId)) byId.set(r.MusteriId, r)
@@ -475,6 +506,13 @@ async function byCustomerOrder() {
       ulkeAdi: item.UlkeAdi,
       logo: item.UlkeLogo,
       temsilci: item.Temsilci,
+      /*
+       * Kisaltma (EU WS AC CT DV FB) -- tam adlar yalnizca musteri
+       * formunun menusunde. Birlestirme hedeflerinde HEDEFIN tipi
+       * kaliyor; kaynaklarin tipi okunmuyor (ad gibi: satir hedefin
+       * satiri).
+       */
+      musteriTipi: tipById.get(item.MusteriId) ?? null,
       marketing: item.Marketing,
       oncelik: item.MusteriOncelik,
       /*

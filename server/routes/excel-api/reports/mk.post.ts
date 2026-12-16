@@ -19,13 +19,20 @@
  * nesneyi oldugu gibi geri gonderiyor).
  *
  * ---------------------------------------------------------------------
- * HIC STIL UYGULANMIYOR
+ * STIL: PYTHON'DAN GELEN HICBIR SEY YOK -- IKI ISTISNA SONRADAN KONDU
  * ---------------------------------------------------------------------
  * Python bu ucta tek bir Font/Fill/Border kurmuyor -- yalnizca deger
  * yaziyor. Basliklar (satir 2, Sayfa4/5'te satir 1) ve birlestirmeler
  * SABLONDAN geliyor; Python'daki merge_cells cagrilarinin HEPSI
- * yorum satiri (excel.py:95, 109, 126). Bu yuzden burada da yalnizca
- * `write` kullaniliyor, hicbir stil yamasi yok.
+ * yorum satiri (excel.py:95, 109, 126).
+ *
+ * Tasima sirasinda bu birebir korundu. Sonradan Sayfa4'e iki sey
+ * eklendi ve ikisi de stil gerektiriyor (ayrinti: SAYFA4 -- TYPE
+ * SUTUNU basligi):
+ *   - "Type" sutunu: basligi sablonda yok, stili C1'den kopyalaniyor
+ *     ve kaydirilan basliklar kendi stillerini tasiyor.
+ *   - Son kullanici (EU) satirlari: tum satir gri dolgulu.
+ * Bunlarin disinda hala hicbir stil yamasi yok.
  *
  * ---------------------------------------------------------------------
  * [!] IKI TARIH BICIMI -- PYTHON'UN KENDI TUHAFLIKLARI KORUNDU
@@ -85,11 +92,13 @@
  *   Sayfa1  40 satir x 6  -> deger 0 / bicim 0 / stil 0 / birlestirme OK
  *   Sayfa2  16 satir x 29 -> 0 / 0 / 0 / OK
  *   Sayfa3  29 satir x 19 -> 0 / 0 / 0 / OK
- *   Sayfa4 482 satir x 16 -> 0 / 0 / 0 / OK
+ *   Sayfa4 482 satir x 16 -> 0 / 0 / 0 / OK   (Type sutunu ONCESI)
  *   Sayfa5  29 satir x 3  -> 0 / 0 / 0 / OK
  *   (yalnizca birlestirilmis alanin ICINDEKI gorunmez hucrelerde stil
  *    kaydi farki var; Excel o hucreleri cizmiyor.)
  */
+
+import type ExcelJSTypes from "exceljs"
 
 /* ---------------------------------------------------------------------
  * Govde tipleri -- alan adlari /mk-api/reports/[year].get.ts ile ayni.
@@ -135,6 +144,9 @@ interface CustomerOrderRow {
   musteri?: string | null
   ulkeAdi?: string | null
   temsilci?: string | null
+
+  /* Musteri tipi kisaltmasi -- bkz. TYPE SUTUNU notu. */
+  musteriTipi?: string | null
   Toplam?: number | null
   BuYilUretim?: number | null
   BuYilSevkiyat?: number | null
@@ -202,6 +214,48 @@ const MARKETING_GROUPS = [
 
 type MarketingGroup = (typeof MARKETING_GROUPS)[number]
 
+/*
+ * ---------------------------------------------------------------------
+ * SAYFA4 -- TYPE SUTUNU (D) VE SON KULLANICI SATIRLARI
+ * ---------------------------------------------------------------------
+ * Istek: musteri tipi kisaltmasi EKRANDA Seller'dan sonra, Excel'de de
+ * "temsilciden sonra". Sablonun Sayfa4'u 16 sutun ve basliklari 1.
+ * satirda SABIT (A1 "Müşteri" ... P1 2016); araya sutun eklemek bu
+ * yuzden basliklari da bir saga kaydirmayi gerektiriyor -- 4-16
+ * basliklari 5-17'ye tasiniyor, D1'e "Type" yaziliyor. Sayfa4'te
+ * BIRLESTIRME ve sutun GENISLIGI yok, veri hucrelerinin de kendi stili
+ * yok (sablon okundu), yani kaydirmanin bozacagi baska bir sey yok.
+ *
+ * Stil kaynaktan kopyalaniyor: 17. sutun sablonda HIC YOK, bu yuzden
+ * stilini kendiliginden alamaz (bkz. fillTemplate -> ownStyle).
+ *
+ * SON KULLANICI SATIRLARI GRI: tipi "EU" olan musterinin satirinda
+ * ONYEDI hucrenin tamami gri zeminli -- istek "tum satir isaretli
+ * olsun" idi. [!] Bu sablonda baska HICBIR hucreye stil uygulanmiyor
+ * (dosya basindaki "HIC STIL UYGULANMIYOR" notu); gri dolgu bilerek
+ * konan TEK istisna.
+ */
+const SAYFA4_TYPE_COL = 4
+
+/** Sablonda baslik bulunan son sutun (P1 = 2016). */
+const SAYFA4_LAST_TEMPLATE_COL = 16
+
+/** Son kullanici (End User) kisaltmasi -- musteri formundaki `code`. */
+const END_USER = "EU"
+
+/*
+ * Gri zemin. TOTAL_FILL'den FARKLI olarak "FF" ile yaziliyor: o renk
+ * openpyxl ciktisini birebir taklit etmek icin "00" onekliydi
+ * (xlsx-template.ts'teki nota bak), burada taklit edilecek bir Python
+ * ciktisi YOK -- bu sutun ve bu dolgu Python'da hic yoktu.
+ */
+const EU_FILL: ExcelJSTypes.FillPattern = {
+  type: "pattern",
+  pattern: "solid",
+  fgColor: { argb: "FFD9D9D9" },
+  bgColor: { argb: "FFD9D9D9" },
+}
+
 /** Basliklar: suzgec metninden FARKLI olabilir (yukaridaki nota bak). */
 const GROUP_TITLES: Record<MarketingGroup, string> = {
   Mekmar: "Mekmar",
@@ -245,7 +299,7 @@ export default defineEventHandler(async (event) => {
   const buffer = await fillTemplate(
     /* Birincil sayfa yalnizca dogrulama icin; yazim writerFor ile. */
     { template: "mkRaporlari.xlsx", sheetName: "Sayfa1" },
-    async (_sheet, _book, write1, writerFor) => {
+    async (_sheet, book, write1, writerFor) => {
       /* ===============================================================
        * SAYFA1 -- PO bazinda yillik siparisler
        * =============================================================== */
@@ -431,24 +485,57 @@ export default defineEventHandler(async (event) => {
       }
 
       /* ===============================================================
-       * SAYFA4 -- musteri bazinda yillara yayilmis ciro (16 sutun)
+       * SAYFA4 -- musteri bazinda yillara yayilmis ciro (17 sutun)
        * =============================================================== */
       const write4 = await writerFor("Sayfa4")
+
+      /*
+       * --- Basliklarin kaydirilmasi ve "Type" ---
+       *
+       * Gerekcesi ve stil notu: SAYFA4 -- TYPE SUTUNU basligi.
+       * Kaynak degerler ONCE okunuyor: soldan saga yazilsaydi her
+       * hucre bir sonrakinin kaynagini ezerdi.
+       */
+      const sayfa4 = book.getWorksheet("Sayfa4")!
+
+      const eskiBasliklar = []
+      for (let c = SAYFA4_TYPE_COL; c <= SAYFA4_LAST_TEMPLATE_COL; c++) {
+        const cell = sayfa4.getCell(1, c)
+        eskiBasliklar.push({ value: cell.value, style: { ...cell.style } })
+      }
+
+      /* Sagdan sola gerek yok -- degerler yukarida kopyalandi. */
+      eskiBasliklar.forEach((h, i) => {
+        write4(1, SAYFA4_TYPE_COL + 1 + i, h.value as never, h.style)
+      })
+
+      /* D1: basligi sablonda YOK, stili solundaki C1 "Temsilci"den. */
+      write4(1, SAYFA4_TYPE_COL, "Type", { ...sayfa4.getCell(1, 3).style })
 
       /*
        * Python ilk UC sutunu HAM yaziyor (null -> bos hucre), kalan
        * 13 sutunun her biri icin `if x == None: 0 else: x` yaziyor
        * (excel.py:261-334, 13 kez kopyalanmis ayni blok).
-       * Buradaki ayrim bu yuzden kasitli: 1-3 ham, 4-16 `?? 0`.
+       * Buradaki ayrim bu yuzden kasitli: 1-3 ham, 5-17 `?? 0`.
+       * Araya giren Type sutunu (4) metin ve HAM -- tipi girilmemis
+       * musteride bos hucre kaliyor (musteri Excel'indeki Type
+       * sutunuyla ayni karar, bkz. customer-mekmar.post.ts).
        *
        * Toplam satiri YOK -- Python da yazmiyor.
        */
       let satir13 = 2
 
       for (const item of body.byCustomerOrder ?? []) {
-        write4(satir13, 1, item.musteri ?? null)
-        write4(satir13, 2, item.ulkeAdi ?? null)
-        write4(satir13, 3, item.temsilci ?? null)
+        /* Son kullanici -> satirin TAMAMI gri (bkz. SAYFA4 notu). */
+        const satirStili = item.musteriTipi === END_USER ? { fill: EU_FILL } : {}
+
+        write4(satir13, 1, item.musteri ?? null, satirStili)
+        write4(satir13, 2, item.ulkeAdi ?? null, satirStili)
+        write4(satir13, 3, item.temsilci ?? null, satirStili)
+        write4(satir13, SAYFA4_TYPE_COL, item.musteriTipi ?? null, {
+          ...satirStili,
+          alignment: CENTER,
+        })
 
         const yillar = [
           item.Toplam,
@@ -466,7 +553,9 @@ export default defineEventHandler(async (event) => {
           item.OnUcYiliOncesi,
         ]
 
-        yillar.forEach((v, i) => write4(satir13, 4 + i, v ?? 0))
+        yillar.forEach((v, i) =>
+          write4(satir13, SAYFA4_TYPE_COL + 1 + i, v ?? 0, satirStili),
+        )
 
         satir13 += 1
       }
