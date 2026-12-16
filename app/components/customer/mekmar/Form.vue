@@ -297,6 +297,32 @@ export default {
   },
   mounted() {},
   methods: {
+    /*
+     * ---------------------------------------------------------------
+     * REPRESENTATIVE / SELLER ZORUNLU DEGIL
+     * ---------------------------------------------------------------
+     * Eskiden save() ve update() dogrudan
+     * `this.selectedRepresentative.KullaniciAdi` okuyordu; iki alan da
+     * BOS birakilabildigi icin (yeni kayitta ikisi de null basliyor)
+     * Save'e basmak TypeError atiyor, DIALOG ACIK KALIYOR ve musteri
+     * HIC kaydedilmiyordu -- ekranda hicbir uyari cikmadan.
+     *
+     * Bos alan "" DEGIL null gonderiliyor. Kolonlar (MusterilerTB.
+     * MusteriTemsilciId ve Satisci) KullaniciTB.ID ile
+     * karsilastiriliyor (api/index.js -> /customer/mekmar/list);
+     * oraya "" dusurmek listeleme sorgusunu -- yalnizca bu musteriyi
+     * degil, TUM listeyi -- bozma riski tasiyor. Uc tarafi da bu
+     * yuzden `|| null` yaziyor.
+     *
+     * AutoComplete'te listeden SECIM YAPILMADAN yazilan metin v-model'e
+     * DUZ METIN olarak geliyor (nesne degil). Boyle bir deger de bos
+     * sayiliyor: kolonlarda ad degil KULLANICI ID'si tutuluyor, yani
+     * eslesmeyen bir metnin saklanabilecegi bir yer yok.
+     */
+    pickUser(value) {
+      if (!value || typeof value !== "object") return { ad: "", id: null };
+      return { ad: value.KullaniciAdi ?? "", id: value.ID ?? null };
+    },
     update() {
       this.modelValue.MusteriOncelik = this.selectedPriority.priority;
       /* Tip zorunlu degil -- secilmediyse null (bos "" DEGIL, gerekcesi
@@ -304,10 +330,13 @@ export default {
       this.modelValue.MusteriTipi = this.selectedCustomerType
         ? this.selectedCustomerType.code
         : null;
-      this.modelValue.Temsilci = this.selectedRepresentative.KullaniciAdi;
-      this.modelValue.TemsilciId = this.selectedRepresentative.ID;
-      this.modelValue.Satisci = this.selectedOrderer.KullaniciAdi;
-      this.modelValue.SatisciId = this.selectedOrderer.ID;
+      /* Temsilci/Satisci ZORUNLU DEGIL -- bkz. pickUser(). */
+      const temsilci = this.pickUser(this.selectedRepresentative);
+      const satisci = this.pickUser(this.selectedOrderer);
+      this.modelValue.Temsilci = temsilci.ad;
+      this.modelValue.TemsilciId = temsilci.id;
+      this.modelValue.Satisci = satisci.ad;
+      this.modelValue.SatisciId = satisci.id;
       this.modelValue.Aktif = 1;
       this.modelValue.Ulke = this.selectedCountry.UlkeAdi;
       this.modelValue.UlkeId = this.selectedCountry.Id;
@@ -342,10 +371,13 @@ export default {
       this.modelValue.MusteriTipi = this.selectedCustomerType
         ? this.selectedCustomerType.code
         : null;
-      this.modelValue.Temsilci = this.selectedRepresentative.KullaniciAdi;
-      this.modelValue.TemsilciId = this.selectedRepresentative.ID;
-      this.modelValue.Satisci = this.selectedOrderer.KullaniciAdi;
-      this.modelValue.SatisciId = this.selectedOrderer.ID;
+      /* Temsilci/Satisci ZORUNLU DEGIL -- bkz. pickUser(). */
+      const temsilci = this.pickUser(this.selectedRepresentative);
+      const satisci = this.pickUser(this.selectedOrderer);
+      this.modelValue.Temsilci = temsilci.ad;
+      this.modelValue.TemsilciId = temsilci.id;
+      this.modelValue.Satisci = satisci.ad;
+      this.modelValue.SatisciId = satisci.id;
       this.modelValue.Aktif = 1;
       this.modelValue.Ulke = this.selectedCountry.UlkeAdi;
       this.modelValue.UlkeId = this.selectedCountry.Id;
@@ -419,10 +451,13 @@ export default {
     },
     createdProcess() {
       this.selectedCountry = this.country.find((x) => x.Id == this.modelValue.UlkeId);
-      this.selectedRepresentative = this.users.find(
-        (x) => x.ID == this.modelValue.TemsilciId
-      );
-      this.selectedOrderer = this.users.find((x) => x.ID == this.modelValue.SatisciId);
+      /* find() bulamazsa undefined doner -- temsilcisi/saticisi olmayan
+         musteride AutoComplete'e null gerekiyor (ayni gerekce asagida
+         selectedCustomerType icin de yaziyor). */
+      this.selectedRepresentative =
+        this.users.find((x) => x.ID == this.modelValue.TemsilciId) || null;
+      this.selectedOrderer =
+        this.users.find((x) => x.ID == this.modelValue.SatisciId) || null;
       this.selectedPriority = this.priorities.find(
         (x) => x.priority == this.modelValue.MusteriOncelik
       );

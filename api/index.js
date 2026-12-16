@@ -4788,7 +4788,17 @@ app.post("/customer/mekmar/save", async (req, res) => {
     request.input("Aktif", mssql.NVarChar, safe(req.body.Aktif));
     request.input("Sira", mssql.NVarChar, safe(req.body.Sira));
     request.input("Mt_No", mssql.NVarChar, safe(req.body.Mt_No));
-    request.input("TemsilciId", mssql.NVarChar, safe(req.body.TemsilciId));
+    /* safe() DEGIL -- Representative/Seller BOS BIRAKILABILIR ve bos
+       alan "" degil null yazilmali: bu iki kolon (MusteriTemsilciId,
+       Satisci) KULLANICI ID'si tutuyor ve listeleme sorgusunda
+       `ku.ID = m.MusteriTemsilciId` diye KullaniciTB.ID ile
+       karsilastiriliyor -- oraya "" dusunce karsilastirma TUM listeyi
+       birden bozabilir, yalnizca o musteriyi degil. */
+    request.input(
+      "TemsilciId",
+      mssql.NVarChar,
+      req.body.TemsilciId || null
+    );
     request.input(
       "KullaniciID",
       mssql.Int,
@@ -4803,7 +4813,8 @@ app.post("/customer/mekmar/save", async (req, res) => {
       mssql.NVarChar,
       safe(req.body.MusteriOncelik)
     );
-    request.input("SatisciId", mssql.NVarChar, safe(req.body.SatisciId));
+    /* safe() DEGIL -- bkz. TemsilciId icindeki ayni not. */
+    request.input("SatisciId", mssql.NVarChar, req.body.SatisciId || null);
     request.input("Takip", mssql.NVarChar, safe(req.body.Takip));
     request.input("Notlar", mssql.NVarChar, safe(req.body.Notlar));
     request.input("SonKullanici", mssql.NVarChar, safe(req.body.SonKullanici));
@@ -4848,7 +4859,17 @@ app.put("/customer/mekmar/update", async (req, res) => {
     request.input("Ulke", mssql.NVarChar, safe(req.body.Ulke));
     request.input("UlkeId", mssql.Int, parseInt(req.body.UlkeId) || 0);
     request.input("Marketing", mssql.NVarChar, safe(req.body.Marketing));
-    request.input("TemsilciId", mssql.NVarChar, safe(req.body.TemsilciId));
+    /* safe() DEGIL -- Representative/Seller BOS BIRAKILABILIR ve bos
+       alan "" degil null yazilmali: bu iki kolon (MusteriTemsilciId,
+       Satisci) KULLANICI ID'si tutuyor ve listeleme sorgusunda
+       `ku.ID = m.MusteriTemsilciId` diye KullaniciTB.ID ile
+       karsilastiriliyor -- oraya "" dusunce karsilastirma TUM listeyi
+       birden bozabilir, yalnizca o musteriyi degil. */
+    request.input(
+      "TemsilciId",
+      mssql.NVarChar,
+      req.body.TemsilciId || null
+    );
     request.input("MailAdresi", mssql.NVarChar, safe(req.body.MailAdresi));
     request.input("Telefon", mssql.NVarChar, safe(req.body.Telefon));
     request.input("Devir", mssql.NVarChar, safe(req.body.Devir));
@@ -4858,7 +4879,8 @@ app.put("/customer/mekmar/update", async (req, res) => {
       mssql.NVarChar,
       safe(req.body.MusteriOncelik)
     );
-    request.input("SatisciId", mssql.NVarChar, safe(req.body.SatisciId));
+    /* safe() DEGIL -- bkz. TemsilciId icindeki ayni not. */
+    request.input("SatisciId", mssql.NVarChar, req.body.SatisciId || null);
     request.input("Takip", mssql.NVarChar, safe(req.body.Takip));
     request.input("Notlar", mssql.NVarChar, safe(req.body.Notlar));
     request.input("SonKullanici", mssql.NVarChar, safe(req.body.SonKullanici));
