@@ -30,7 +30,7 @@
  * yeniden istenmiyor. `force: true` ile zorlanabilir.
  */
 export async function useOrderReferenceData(options: { force?: boolean } = {}) {
-  const shared = useSharedStore()
+  const shared = useSharedStore();
 
   /* getter degil STATE okunuyor: bos mu diye bakmak icin yeterli. */
   const lists: Array<[keyof typeof shared.$state, () => unknown]> = [
@@ -40,7 +40,10 @@ export async function useOrderReferenceData(options: { force?: boolean } = {}) {
     ["orderKindOfDeliveryList", () => shared.setOrderKindOfDeliveryList()],
     ["orderKindOfPaymentList", () => shared.setOrderKindOfPaymentList()],
     ["orderKindOfInvoiceList", () => shared.setOrderKindOfInvoiceList()],
-    ["orderKindOfDeliverySupplierList", () => shared.setOrderKindOfDeliverySupplierList()],
+    [
+      "orderKindOfDeliverySupplierList",
+      () => shared.setOrderKindOfDeliverySupplierList(),
+    ],
 
     /*
      * Tedarikci listesi: hem isçilik (workerman) formundaki AutoComplete
@@ -66,11 +69,11 @@ export async function useOrderReferenceData(options: { force?: boolean } = {}) {
      * find() daima undefined donerdi.
      */
     ["ordersAllList", () => shared.setOrderAllList()],
-  ]
+  ];
 
   /*
    * Cekim/atlama/`force` mantigi useReferenceData'da (tek yerde);
    * burada yalnizca SIPARIS ekranlarinin listesi duruyor.
    */
-  await useReferenceData("order-reference-data", lists, options)
+  await useReferenceData("order-reference-data", lists, options);
 }
