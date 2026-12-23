@@ -12376,7 +12376,7 @@ s.KaynakTuru as KaynakTuruID,
 
 from SiparisEkstraGiderlerTB seg
 inner join SiparislerTB s on s.SiparisNo=seg.SiparisNo
-inner join SiparisUrunTB su on su.UrunKartID = seg.UrunKartId
+inner join SiparisUrunTB su on su.UrunKartID = seg.UrunKartId and su.SiparisNo = seg.SiparisNo
 inner join TedarikciTB t on t.ID = su.TedarikciID
 inner join UrunBirimTB ub on ub.ID = su.UrunBirimID
 inner join UrunKartTB uk on uk.ID = su.UrunKartID
@@ -12404,8 +12404,18 @@ where s.SiparisDurumID=2 and seg.TedarikciID=1
           });
           let orders = ordersMekmer.recordset.concat(ordersMekmar.recordset);
 
+          /*
+           * Ayni urun satiri birden fazla sorgudan (ya da birden fazla
+           * iscilik kaydindan) gelebiliyor; tekrarlar miktar ve ton
+           * toplamlarini sisiriyordu. Satir basina TEK kayit.
+           */
+          const tekil = new Map();
+          orders.concat(iscilik.recordset).forEach((x) => {
+            if (!tekil.has(x.UrunId)) tekil.set(x.UrunId, x);
+          });
+
           res.status(200).json({
-            list: orders.concat(iscilik.recordset),
+            list: [...tekil.values()],
             years: customYearList,
           });
         });
@@ -16474,6 +16484,15 @@ const insertDividedOrder = async (transaction, order, po, share) => {
   );
 };
 
+/*
+ * Ton ve OzelMiktar (m2), bolunen miktarla ORANTILI paylastirilir.
+ * Onceden Ton iki parcada da TAM kaliyor (toplam tonaj ikiye
+ * katlaniyordu), OzelMiktar'a da adet/metre birimli urunlerde m2 yerine
+ * miktar yaziliyordu. Kolonlar satirin ESKI degerlerini okur.
+ */
+const splitShareSql = (column) =>
+  `case when Miktar > 0 then ${column} * @miktar / Miktar else ${column} end`;
+
 /* Bir urun satirini baska bir PO'ya tasir (ID korunur -- bkz. [9]). */
 const moveProductToPo = async (transaction, id, po, miktar, toplam) => {
   const request = new mssql.Request(transaction);
@@ -16484,7 +16503,9 @@ const moveProductToPo = async (transaction, id, po, miktar, toplam) => {
 
   await request.query(
     `update SiparisUrunTB
-        set SiparisNo = @po, Miktar = @miktar, OzelMiktar = @miktar, SatisToplam = @toplam
+        set SiparisNo = @po, Miktar = @miktar, SatisToplam = @toplam,
+            OzelMiktar = ${splitShareSql("OzelMiktar")},
+            Ton = ${splitShareSql("Ton")}
       where ID = @id`
   );
 };
@@ -16509,7 +16530,8 @@ const insertProductCopy = async (transaction, sourceId, po, miktar, toplam) => {
   const overrides = {
     SiparisNo: "@po",
     Miktar: "@miktar",
-    OzelMiktar: "@miktar",
+    OzelMiktar: splitShareSql("OzelMiktar"),
+    Ton: splitShareSql("Ton"),
     SatisToplam: "@toplam",
   };
 

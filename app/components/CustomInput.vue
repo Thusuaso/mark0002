@@ -72,8 +72,15 @@ export default {
   },
 
   methods: {
+    /*
+     * SAYI gonderilir, DOM olayi DEGIL. PrimeVue 2'de InputText'in
+     * `input` olayi yazilan degeri veriyordu; v4'te ham InputEvent
+     * geliyor. Dinleyenler (OrderForm/OrderForm2 tonajChange) bunu
+     * parseFloat'a soktugu icin Ton NaN oluyor ve 0 kaydediliyordu.
+     */
     change(event) {
-      this.$emit("change", event)
+      const sayi = parseFloat(String(event.target.value).replace(",", "."))
+      this.$emit("change", isNaN(sayi) ? 0 : sayi)
     },
   },
 }
